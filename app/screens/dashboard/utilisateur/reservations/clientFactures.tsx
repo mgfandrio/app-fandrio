@@ -137,9 +137,9 @@ export default function ClientFacturesScreen() {
         }
     })();
 
-    const payees = reservations.filter((r) => r.statut === 2);
+    const payees = reservations.filter((r) => Number(r.statut) === 2);
     const affichees = payees.filter((r) => filtre === 'toutes' || statutBillet(r.statut, r.date).groupe === filtre);
-    const totalPaye = payees.reduce((s, r) => s + Number(r.montant || 0), 0);
+    const totalPaye = payees.reduce((s, r) => s + Number(r.montant_paye ?? r.montant ?? 0), 0);
     const toutCharge = !pagination || pagination.current_page >= pagination.last_page;
 
     const statutFacture = facture ? statutBillet(facture.reservation.statut, facture.voyage?.date) : null;
@@ -271,7 +271,7 @@ export default function ClientFacturesScreen() {
                         </Carte>
 
                         {/* QR (sert aussi à l'image du PDF) */}
-                        {facture.reservation.statut === 2 && !!qrString && (
+                        {Number(facture.reservation.statut) === 2 && !!qrString && (
                             <View style={{ alignItems: 'center', gap: 8 }}>
                                 <View style={{ padding: 12, borderRadius: 16, borderWidth: 1, borderColor: couleurs.ligne, backgroundColor: '#FFFFFF' }}>
                                     <QRCode value={qrString} size={168} color={couleurs.ocean950} backgroundColor="#FFFFFF" getRef={(c: any) => (qrRef.current = c)} />

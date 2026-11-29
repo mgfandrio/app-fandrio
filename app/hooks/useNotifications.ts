@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { notificationService } from '../services/notifications/notificationService';
+import { ouvrirNotification } from '../utils/navigationNotification';
+import { couleurs } from '../theme/ocean';
 
 // Detect if running in Expo Go (push not supported since SDK 53)
 const isExpoGo = Constants.appOwnership === 'expo';
@@ -29,8 +31,47 @@ if (!isExpoGo) {
     }
 }
 
+/**
+ * Canaux Android, créés une seule fois au démarrage :
+ * - default : notifications ordinaires ;
+ * - alertes : notifications urgentes (paiement à vérifier, remboursement...),
+ *   importance maximale, lumière rouge et vibration longue.
+ * Le serveur choisit le canal (`channelId`) selon l'urgence.
+ */
+let canauxCrees = false;
+async function creerCanauxAndroid() {
+    if (canauxCrees || Platform.OS !== 'android' || !Notifications) return;
+    canauxCrees = true;
+    try {
+        await Notifications.setNotificationChannelAsync('default', {
+            name: 'FANDRIO',
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: couleurs.ocean800,
+        });
+        await Notifications.setNotificationChannelAsync('alertes', {
+            name: 'Alertes urgentes',
+            description: 'Paiements à vérifier, remboursements et versements à traiter',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 500, 250, 500, 250, 500],
+            enableVibrate: true,
+            lightColor: couleurs.danger,
+            lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+        });
+    } catch (error) {
+        canauxCrees = false;
+        console.warn('Création des canaux de notification impossible:', error);
+    }
+}
+creerCanauxAndroid();
+
+// Plusieurs écrans utilisent ce hook : une notification touchée n'ouvre l'écran qu'une fois
+let derniereReponseTraitee: string | null = null;
+
 export function useNotifications() {
     const [unreadCount, setUnreadCount] = useState(0);
+    // Non lues urgentes (paiement à vérifier, remboursement...) : pastille rouge
+    const [urgentCount, setUrgentCount] = useState(0);
     const [notifications, setNotifications] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const notificationListener = useRef<any>(null);
@@ -44,6 +85,9 @@ export function useNotifications() {
         if (!Notifications || !Device || !Device.isDevice || isExpoGo) {
             return;
         }
+
+        // Les canaux doivent exister avant la première notification
+        await creerCanauxAndroid();
 
         try {
             const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -68,15 +112,6 @@ export function useNotifications() {
             // Enregistrer le token côté serveur
             await notificationService.registerPushToken(token);
 
-            // Android channel
-            if (Platform.OS === 'android' && Notifications) {
-                Notifications.setNotificationChannelAsync('default', {
-                    name: 'FANDRIO',
-                    importance: Notifications.AndroidImportance.MAX,
-                    vibrationPattern: [0, 250, 250, 250],
-                    lightColor: '#1e3a8a',
-                });
-            }
         } catch (error) {
             console.warn('Push notification registration failed:', error);
         }
@@ -89,7 +124,8 @@ export function useNotifications() {
         try {
             const response = await notificationService.getUnreadCount();
             if (response.statut) {
-                setUnreadCount(response.count);
+                setUnreadCount(Number(response.count) || 0);
+                setUrgentCount(Number(response.urgentes) || 0);
             }
         } catch {
             // Silently fail
@@ -128,10 +164,11 @@ export function useNotifications() {
                 prev.map(n => n.notif_id === notifId ? { ...n, notif_statut: 3 } : n)
             );
             setUnreadCount(prev => Math.max(0, prev - 1));
+            fetchUnreadCount();
         } catch {
             // Silently fail
         }
-    }, []);
+    }, [fetchUnreadCount]);
 
     /**
      * Marquer toutes comme lues
@@ -141,6 +178,7 @@ export function useNotifications() {
             await notificationService.markAllAsRead();
             setNotifications(prev => prev.map(n => ({ ...n, notif_statut: 3 })));
             setUnreadCount(0);
+            setUrgentCount(0);
         } catch {
             // Silently fail
         }
@@ -162,8 +200,14 @@ export function useNotifications() {
                 fetchUnreadCount();
             });
 
-            responseListener.current = Notifications.addNotificationResponseReceivedListener(() => {
+            // Notification touchée : ouvrir l'écran concerné
+            responseListener.current = Notifications.addNotificationResponseReceivedListener((reponse) => {
                 fetchUnreadCount();
+                const ident = reponse?.notification?.request?.identifier ?? null;
+                if (ident && ident === derniereReponseTraitee) return;
+                derniereReponseTraitee = ident;
+                const data: any = reponse?.notification?.request?.content?.data || {};
+                if (data.type) ouvrirNotification({ type: data.type, res_id: data.res_id });
             });
         }
 
@@ -176,6 +220,7 @@ export function useNotifications() {
 
     return {
         unreadCount,
+        urgentCount,
         notifications,
         loading,
         fetchNotifications,

@@ -25,4 +25,18 @@ export const remboursementService = {
             };
         }
     },
+
+    /**
+     * Le client dit s'il a bien reçu le remboursement envoyé par la compagnie.
+     * POST /api/client/remboursements/{resId}/confirmer { recu }
+     * « Non » : la compagnie est prévenue et doit renvoyer l'argent.
+     */
+    confirmerReception: async (resId: number, recu: boolean) => {
+        try {
+            const response = await apiClient.post(`/api/client/remboursements/${resId}/confirmer`, { recu });
+            return { statut: !!response.data?.statut, message: response.data?.message as string | undefined };
+        } catch (error: any) {
+            return { statut: false, message: error?.message || 'Envoi impossible. Vérifiez votre connexion et réessayez.' };
+        }
+    },
 };

@@ -162,12 +162,14 @@ export const reservationAdminService = {
 
   /**
    * Vente au guichet : places payées en espèces sur place (sans commission FANDRIO).
-   * Renvoie { res_id, res_numero, montant_total, trajet, date, heure, voyageurs, qr_data }.
+   * Renvoie { res_id, res_numero, montant_total, montant_paye, reste_a_payer, trajet, date, heure, voyageurs, qr_data }.
    */
   vendreAuGuichet: async (params: {
     voyage_id: number;
-    voyageurs: { siege: string; nom: string; prenom?: string; telephone?: string }[];
+    voyageurs: { siege: string; nom?: string; prenom?: string; telephone?: string }[];
     embarquer?: boolean;
+    /** 100 : tout payé ; 50 : la moitié (interdit si on fait monter tout de suite). */
+    part_payee?: 50 | 100;
   }) => {
     try {
       const response = await apiClient.post('/api/adminCompagnie/reservations/guichet', params);
@@ -220,19 +222,88 @@ export const reservationAdminService = {
   },
 
   /**
-   * Initie le paiement en ligne d'une collecte de commission via PAPI.
-   * Renvoie { payment_url, transaction_id, montant } à ouvrir dans le navigateur.
+   * Déclare le versement d'une tranche de commission envoyée par mobile money
+   * sur un compte FANDRIO (opérateur + référence reçue par SMS). FANDRIO vérifie ensuite.
    */
-  payerCollecte: async (collecteId: number) => {
+  declarerVersement: async (collecteId: number, payload: { type_paie_id: number; reference: string }) => {
     try {
-      const response = await apiClient.post(`/api/adminCompagnie/commissions/collectes/${collecteId}/payer`);
-      return { statut: true, data: response.data?.data };
+      const response = await apiClient.post(`/api/adminCompagnie/commissions/collectes/${collecteId}/declarer`, payload);
+      return { statut: true, message: response.data?.message as string | undefined, data: response.data?.data };
+    } catch (error: any) {
+      const data = error.response?.data;
+      const premiereErreur = data?.errors ? (Object.values(data.errors)[0] as string[])?.[0] : null;
+      return {
+        statut: false,
+        message: premiereErreur || data?.message || 'Le versement n’a pas pu être déclaré. Vérifiez votre connexion et réessayez.',
+        data: null,
+      };
+    }
+  },
+
+  /* ---------- Paiements des clients à vérifier (référence mobile money) ---------- */
+
+  /** Liste des paiements envoyés par les clients, à comparer avec les SMS reçus. */
+  obtenirPaiementsAVerifier: async () => {
+    try {
+      const response = await apiClient.get('/api/adminCompagnie/paiements/a-verifier');
+      return { statut: true, data: response.data?.data || { paiements: [], total: 0, en_retard: 0, comptes: [], delai_minutes: 10 } };
     } catch (error: any) {
       return {
         statut: false,
-        message: error.response?.data?.message || 'Erreur lors de l\'initiation du paiement',
-        data: null,
+        message: error.response?.data?.message || 'Impossible de charger les paiements. Vérifiez votre connexion.',
+        data: { paiements: [], total: 0, en_retard: 0, comptes: [], delai_minutes: 10 },
       };
+    }
+  },
+
+  /** Nombre de paiements à vérifier (pastille rouge du menu). */
+  obtenirCompteurPaiements: async (): Promise<{ total: number; en_retard: number }> => {
+    try {
+      const response = await apiClient.get('/api/adminCompagnie/paiements/compteur');
+      const d = response.data?.data || {};
+      return { total: Number(d.total) || 0, en_retard: Number(d.en_retard) || 0 };
+    } catch {
+      return { total: 0, en_retard: 0 };
+    }
+  },
+
+  /** Le paiement est bien arrivé : le billet du client devient valable. */
+  confirmerPaiement: async (resId: number) => {
+    try {
+      const response = await apiClient.post(`/api/adminCompagnie/paiements/${resId}/confirmer`);
+      return response.data;
+    } catch (error: any) {
+      return error.response?.data || { statut: false, message: 'Erreur réseau : le paiement n’a pas été confirmé. Réessayez.' };
+    }
+  },
+
+  /** Le paiement n'est pas arrivé : la réservation est refusée et les places remises en vente. */
+  refuserPaiement: async (resId: number, motif?: string) => {
+    try {
+      const response = await apiClient.post(`/api/adminCompagnie/paiements/${resId}/refuser`, motif ? { motif } : {});
+      return response.data;
+    } catch (error: any) {
+      return error.response?.data || { statut: false, message: 'Erreur réseau : le refus n’a pas été enregistré. Réessayez.' };
+    }
+  },
+
+  /** Billets payés à moitié : reste à encaisser au guichet. */
+  obtenirRestesAPayer: async (voyageId?: number) => {
+    try {
+      const response = await apiClient.get('/api/adminCompagnie/reservations/restes-a-payer', { params: voyageId ? { voyage_id: voyageId } : {} });
+      return { statut: true, data: response.data?.data || { restes: [], total: 0, montant: 0 } };
+    } catch (error: any) {
+      return { statut: false, message: error.response?.data?.message || 'Erreur', data: { restes: [], total: 0, montant: 0 } };
+    }
+  },
+
+  /** « Marquer comme payé » : le reste a été encaissé au guichet. */
+  reglerReste: async (resId: number) => {
+    try {
+      const response = await apiClient.post(`/api/adminCompagnie/reservations/${resId}/regler-reste`);
+      return response.data;
+    } catch (error: any) {
+      return error.response?.data || { statut: false, message: 'Erreur réseau : le paiement du reste n’a pas été enregistré. Réessayez.' };
     }
   },
 };

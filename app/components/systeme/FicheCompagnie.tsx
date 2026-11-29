@@ -88,23 +88,6 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
     }
   };
 
-  const basculerPapi = (v: boolean) => {
-    if (v && !c.papi_configure) return message('Clé PAPI manquante', 'Ajoutez la clé API PAPI depuis « Modifier » avant d’activer le paiement en ligne.', 'warning');
-    agir(() =>
-      compagnieService.mettreAJourCompagnie(compagnieId!, {
-        comp_nom: c.nom,
-        comp_nif: c.nif,
-        comp_stat: c.stat,
-        comp_description: c.description,
-        comp_phone: c.telephone,
-        comp_email: c.email,
-        comp_adresse: c.adresse,
-        comp_localisation: c.localisation?.id,
-        papi_actif: v,
-      } as any)
-    );
-  };
-
   const basculerStatut = () => {
     const active = Number(c.statut) === 1;
     showDialog({
@@ -121,6 +104,8 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
   const etat = c ? etatCompagnie(c.statut, suspendu) : null;
   const admin = c?.administrateurs?.[0];
   const retard = collecte ? etatCollecte(collecte).cle === 'retard' : false;
+  // Versement déclaré par la compagnie, à vérifier par FANDRIO
+  const aVerifier = ((commission?.collectes || []) as any[]).find((x) => etatCollecte(x).cle === 'verifier') || null;
 
   return (
     <>
@@ -169,11 +154,21 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
             {collecte && (suspendu || retard) && (
               <View style={{ gap: 10, padding: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: couleurs.dangerFond }}>
-                <Texte graisse="gras" taille={13} couleur="#8A1A14" style={{ lineHeight: 19 }}>
-                  Commission non versée de <Texte graisse="tresGras" taille={13} couleur="#8A1A14">{formatAriary(collecte.montant_commission)} Ar</Texte> {depuisJours(collecte)} ({collecte.nb_voyages} voyage{collecte.nb_voyages > 1 ? 's' : ''}).
+                <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
+                  Commission non versée de <Texte graisse="tresGras" taille={13} couleur={couleurs.danger}>{formatAriary(collecte.montant_commission)} Ar</Texte> {depuisJours(collecte)} ({collecte.nb_voyages} voyage{collecte.nb_voyages > 1 ? 's' : ''}).
                   {suspendu ? ' Les clients ne voient plus ses voyages.' : ''}
                 </Texte>
                 <Bouton titre="Voir le détail" variante="dangerPlein" compact onPress={() => onVoirCollecte(collecte.coll_id)} />
+              </View>
+            )}
+
+            {aVerifier && (
+              <View style={{ gap: 10, padding: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: couleurs.ocean50 }}>
+                <Texte graisse="gras" taille={13} couleur={couleurs.ocean950} style={{ lineHeight: 19 }}>
+                  La compagnie dit avoir versé <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{formatAriary(aVerifier.montant_commission)} Ar</Texte>
+                  {aVerifier.operateur ? ` par ${aVerifier.operateur}` : ''}. Vérifiez la référence puis confirmez.
+                </Texte>
+                <Bouton titre="Vérifier le versement" compact onPress={() => onVoirCollecte(aVerifier.coll_id)} />
               </View>
             )}
 
@@ -199,14 +194,13 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
               <Ligne libelle="Email" valeur={c.email} onPress={() => Linking.openURL(`mailto:${c.email}`)} />
               <Ligne libelle="Siège" valeur={c.localisation?.nom} />
               <Ligne libelle="NIF · STAT" valeur={[c.nif, c.stat].filter(Boolean).join(' · ')} />
-              <Ligne libelle="Commission" valeur={`${libelleSeuil(Number(c.seuil_voyages) || 5)} · ${c.mode_versement === 'automatique' ? 'automatique' : 'manuel'}`} />
+              <Ligne libelle="Commission" valeur={libelleSeuil(Number(c.seuil_voyages) || 5)} />
               <Ligne libelle="Provinces desservies" valeur={(c.provinces_desservies || []).map((p: any) => p.nom).join(', ')} />
             </Carte>
 
             <Texte variante="etiquette" style={{ marginLeft: 4 }}>Options</Texte>
             <Carte style={{ paddingVertical: 4 }}>
-              <Option premiere titre="Paiement en ligne" detail={c.papi_configure ? 'Clé PAPI configurée' : 'Clé PAPI à ajouter'} valeur={!!c.papi_actif} onChange={basculerPapi} desactive={occupe} />
-              <Option titre="Offres VIP" detail="Véhicules et trajets VIP" valeur={!!c.mode_vip} onChange={(v) => agir(() => compagnieService.mettreAJourModes(compagnieId!, { mode_vip: v } as any))} desactive={occupe} />
+              <Option premiere titre="Offres VIP" detail="Véhicules et trajets VIP" valeur={!!c.mode_vip} onChange={(v) => agir(() => compagnieService.mettreAJourModes(compagnieId!, { mode_vip: v } as any))} desactive={occupe} />
               <Option titre="Offres Premium" detail="Véhicules et trajets Premium" valeur={!!c.mode_premium} onChange={(v) => agir(() => compagnieService.mettreAJourModes(compagnieId!, { mode_premium: v } as any))} desactive={occupe} />
               <Option titre="Commission active" detail="Prélever la commission FANDRIO" valeur={c.commission_active !== false} onChange={(v) => agir(() => commissionService.toggleCommission(compagnieId!, v))} desactive={occupe} />
             </Carte>

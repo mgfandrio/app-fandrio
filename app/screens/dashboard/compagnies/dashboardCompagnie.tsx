@@ -26,6 +26,8 @@ import { RenderPortefeuille } from '../../../components/renders/portefeuille/Ren
 import { RenderVersements } from '../../../components/renders/versements/RenderVersements';
 import { RenderRemboursements } from '../../../components/renders/remboursements/RenderRemboursements';
 import { RenderVoyages } from '../../../components/RenderVoyages';
+import { RenderVerifications } from '../../../components/renders/verifications/RenderVerifications';
+import { reservationAdminService } from '../../../services/reservations/reservationAdminService';
 import { useNotifications } from '../../../hooks/useNotifications';
 import authService from '../../../services/auth/authService';
 import { logoService } from '../../../services/compagnies/logoService';
@@ -42,6 +44,7 @@ const MENU: SectionMenu[] = [
       { key: 'planning', label: 'Planning des voyages', icon: 'calendar-outline', activeIcon: 'calendar' },
       { key: 'suivi', label: 'Suivi des voyages', icon: 'navigate-outline', activeIcon: 'navigate' },
       { key: 'reservations', label: 'Réservations', icon: 'ticket-outline', activeIcon: 'ticket' },
+      { key: 'verifications', label: 'Paiements à vérifier', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark' },
       { key: 'guichet', label: 'Vente au guichet', icon: 'storefront-outline', activeIcon: 'storefront' },
     ],
   },
@@ -123,7 +126,20 @@ export default function DashboardCompagnie() {
   const [compagnieLogo, setCompagnieLogo] = useState<string | null>(null);
   const [logoUploading, setLogoUploading] = useState(false);
   const [feuilleLogo, setFeuilleLogo] = useState(false);
-  const { unreadCount: notificationCount } = useNotifications();
+  const { unreadCount: notificationCount, urgentCount } = useNotifications();
+  // Paiements des clients à vérifier : pastille rouge du menu et alerte de l'accueil
+  const [aVerifier, setAVerifier] = useState({ total: 0, en_retard: 0 });
+  const chargerAVerifier = useCallback(() => {
+    reservationAdminService.obtenirCompteurPaiements().then(setAVerifier);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      chargerAVerifier();
+      const minuterie = setInterval(chargerAVerifier, 30000);
+      return () => clearInterval(minuterie);
+    }, [chargerAVerifier])
+  );
 
   const message = (title: string, msg: string, type: 'success' | 'danger' | 'warning' = 'danger') =>
     showDialog({ title, message: msg, type, confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
@@ -251,20 +267,27 @@ export default function DashboardCompagnie() {
     suiviService.compteurs().then((r) => {
       if (actif && r.statut) setAlertesSuivi(r.data.total);
     });
+    chargerAVerifier();
     return () => {
       actif = false;
     };
-  }, [activeTab, menuOuvert]);
+  }, [activeTab, menuOuvert, chargerAVerifier]);
 
   const menuAvecRappels = useMemo(
     () =>
       MENU.map((s) => ({
         ...s,
         items: s.items.map((i) =>
-          i.key === 'planning' ? { ...i, compteur: rappelsPlanning || undefined } : i.key === 'suivi' ? { ...i, compteur: alertesSuivi || undefined } : i
+          i.key === 'planning'
+            ? { ...i, compteur: rappelsPlanning || undefined }
+            : i.key === 'suivi'
+              ? { ...i, compteur: alertesSuivi || undefined }
+              : i.key === 'verifications'
+                ? { ...i, compteur: aVerifier.total || undefined, urgent: true }
+                : i
         ),
       })),
-    [rappelsPlanning, alertesSuivi]
+    [rappelsPlanning, alertesSuivi, aVerifier.total]
   );
 
   const fermerMenu = useCallback(() => setMenuOuvert(false), []);
@@ -360,7 +383,7 @@ export default function DashboardCompagnie() {
             <Texte graisse="tresGras" taille={17} numberOfLines={1}>{TITRES[activeTab] || 'Tableau de bord'}</Texte>
           </View>
           {accueil && (
-            <BoutonIcone icone="notifications-outline" libelle="Notifications" compteur={notificationCount} onPress={() => router.push('/screens/notifications/notificationsScreen')} />
+            <BoutonIcone icone="notifications-outline" libelle="Notifications" compteur={notificationCount} compteurUrgent={urgentCount > 0} onPress={() => router.push('/screens/notifications/notificationsScreen')} />
           )}
         </View>
       )}
@@ -368,6 +391,27 @@ export default function DashboardCompagnie() {
       <View style={{ flex: 1 }}>
         {accueil && (
           <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 10, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
+            {aVerifier.total > 0 && (
+              <Pressable
+                onPress={() => setActiveTab('verifications')}
+                accessibilityRole="button"
+                accessibilityLabel={`${aVerifier.total} paiement${aVerifier.total > 1 ? 's' : ''} à vérifier. Ouvrir`}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginBottom: 12, borderRadius: 16, backgroundColor: couleurs.danger }}
+              >
+                <View style={{ width: 42, height: 42, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name="shield-checkmark" size={22} color={couleurs.surface} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Texte graisse="tresGras" taille={15.5} couleur={couleurs.surface}>
+                    {aVerifier.total} paiement{aVerifier.total > 1 ? 's' : ''} à vérifier
+                  </Texte>
+                  <Texte graisse="moyen" taille={12.5} couleur={couleurs.surface}>
+                    {aVerifier.en_retard > 0 ? `Dont ${aVerifier.en_retard} en retard : les clients attendent leur billet` : 'Les clients attendent leur billet'}
+                  </Texte>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={couleurs.surface} />
+              </Pressable>
+            )}
             <DashboardStats refreshTrigger={0} onNavigate={(t) => (t === 'guichet' ? router.push('/screens/guichet/guichetScreen' as any) : setActiveTab(t))} />
           </ScrollView>
         )}
@@ -378,6 +422,9 @@ export default function DashboardCompagnie() {
         {activeTab === 'planning' && <RenderPlanning onMenu={() => setMenuOuvert(true)} onRappels={setRappelsPlanning} />}
         {activeTab === 'suivi' && <RenderSuivi onMenu={() => setMenuOuvert(true)} onCompteurs={setAlertesSuivi} />}
         {activeTab === 'reservations' && <RenderReservations />}
+        {activeTab === 'verifications' && (
+          <RenderVerifications onMenu={() => setMenuOuvert(true)} onCompteur={(total) => setAVerifier((a) => ({ ...a, total }))} />
+        )}
         {activeTab === 'factures' && <RenderFactures onMenu={() => setMenuOuvert(true)} />}
         {activeTab === 'versements' && <RenderVersements onMenu={() => setMenuOuvert(true)} />}
         {activeTab === 'paiements' && <RenderPaiements onMenu={() => setMenuOuvert(true)} />}

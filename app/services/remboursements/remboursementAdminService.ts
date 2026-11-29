@@ -8,7 +8,7 @@ export const remboursementAdminService = {
      * GET /api/adminCompagnie/remboursements
      */
     obtenirListe: async (params: {
-        statut?: 'en_attente' | 'traites' | 'refuses' | 'all';
+        statut?: 'en_attente' | 'traites' | 'recus' | 'all';
         search?: string;
         page?: number;
         per_page?: number;
@@ -59,26 +59,7 @@ export const remboursementAdminService = {
             console.error('Erreur marquerTraite:', error.message);
             return {
                 statut: false,
-                message: error.response?.data?.message || 'Erreur lors du marquage',
-            };
-        }
-    },
-
-    /**
-     * POST /api/adminCompagnie/remboursements/{resId}/refuser
-     */
-    refuser: async (resId: number, payload: { motif: string }) => {
-        try {
-            const response = await apiClient.post(
-                `/api/adminCompagnie/remboursements/${resId}/refuser`,
-                payload
-            );
-            return response.data;
-        } catch (error: any) {
-            console.error('Erreur refuser remboursement:', error.message);
-            return {
-                statut: false,
-                message: error.response?.data?.message || 'Erreur lors du refus',
+                message: error.response?.data?.message || 'Le remboursement n’a pas été enregistré. Vérifiez votre connexion et réessayez.',
             };
         }
     },

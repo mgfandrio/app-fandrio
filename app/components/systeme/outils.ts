@@ -9,11 +9,12 @@ export function donnees<T = any>(r: any): T | null {
 export const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 /**
- * Tranche de commission (état calculé par l'API) : versée, à verser,
- * averti (7 jours sans versement), suspendu (plus de 14 jours).
+ * Tranche de commission (état calculé par l'API) : versée, versement déclaré
+ * (FANDRIO vérifie), à verser, averti (7 jours sans versement), suspendu (plus de 14 jours).
  */
-export function etatCollecte(c: any): { libelle: string; tonalite: Tonalite; cle: 'payee' | 'attente' | 'retard' } {
+export function etatCollecte(c: any): { libelle: string; tonalite: Tonalite; cle: 'payee' | 'verifier' | 'attente' | 'retard' } {
   if (Number(c?.statut) === 2 || c?.etat === 'verse') return { libelle: 'Versée', tonalite: 'succes', cle: 'payee' };
+  if (Number(c?.statut) === 3 || c?.etat === 'declare') return { libelle: 'À vérifier', tonalite: 'info', cle: 'verifier' };
   if (c?.etat === 'suspendu') return { libelle: 'Suspension', tonalite: 'danger', cle: 'retard' };
   if (c?.etat === 'averti') return { libelle: 'Averti', tonalite: 'danger', cle: 'retard' };
   return { libelle: 'À verser', tonalite: 'alerte', cle: 'attente' };

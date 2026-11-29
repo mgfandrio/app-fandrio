@@ -8,7 +8,7 @@ import { reservationService } from '@/app/services/reservations/reservationServi
 import { Skeleton } from '@/app/components/common/Skeleton';
 import { Bouton, BoutonIcone, Carte, EnTete, Pastille, Texte } from '@/app/components/ui';
 import { couleurs, formatAriary } from '@/app/theme/ocean';
-import { dateDepuisJJMMAAAA, statutBillet } from '@/app/utils/statutBillet';
+import { MESSAGE_PAIEMENT_REFUSE, MESSAGE_VERIFICATION, billetPret, dateDepuisJJMMAAAA, statutBillet } from '@/app/utils/statutBillet';
 import { useConfirmDialog } from '@/app/components/common/ConfirmDialog';
 import { billetMemorise, memoriserBillet, oublierBillet } from '@/app/services/reservations/billetsHorsLigne';
 import { LEGENDE_QR, AvisSansInternet } from '@/app/components/billets/AvisSansInternet';
@@ -91,10 +91,14 @@ export default function ReservationDetailScreen() {
         } catch {}
     };
 
-    const statut = invoiceData ? statutBillet(invoiceData.reservation.statut, invoiceData.voyage?.date) : null;
+    const statut = invoiceData ? statutBillet(Number(invoiceData.reservation.statut), invoiceData.voyage?.date) : null;
+    const statutNum = Number(invoiceData?.reservation?.statut);
+    // QR uniquement quand la compagnie a confirmé le paiement
+    const pret = billetPret(invoiceData?.reservation);
+    const resteAPayer = Number(invoiceData?.reservation?.reste_a_payer) || 0;
     const depart = invoiceData ? dateDepart(invoiceData.voyage) : null;
     // Annulation possible par le client jusqu'à 24 h avant le départ (règle de l'API)
-    const annulable = !horsLigne && invoiceData?.reservation?.statut === 2 && !!depart && depart.getTime() - Date.now() >= 24 * 3600 * 1000;
+    const annulable = !horsLigne && statutNum === 2 && !!depart && depart.getTime() - Date.now() >= 24 * 3600 * 1000;
 
     const annuler = () => {
         const nb = Number(invoiceData.reservation.nb_voyageurs) || 1;
@@ -179,8 +183,48 @@ export default function ReservationDetailScreen() {
                         </View>
                     </Carte>
 
+                    {/* Paiement en vérification : pas de QR, la compagnie vérifie */}
+                    {statutNum === 3 && (
+                        <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, backgroundColor: couleurs.alerteFond }}>
+                            <Ionicons name="hourglass-outline" size={24} color={couleurs.alerte} />
+                            <View style={{ flex: 1, gap: 4 }}>
+                                <Texte graisse="tresGras" taille={15} couleur={couleurs.alerte}>Paiement en vérification</Texte>
+                                <Texte graisse="moyen" taille={13} couleur={couleurs.alerte} style={{ lineHeight: 19 }}>{MESSAGE_VERIFICATION}</Texte>
+                            </View>
+                        </View>
+                    )}
+
+                    {/* Paiement refusé par la compagnie */}
+                    {statutNum === 7 && (
+                        <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, backgroundColor: couleurs.dangerFond, borderWidth: 1, borderColor: couleurs.dangerBord }}>
+                            <Ionicons name="close-circle-outline" size={24} color={couleurs.danger} />
+                            <View style={{ flex: 1, gap: 4 }}>
+                                <Texte graisse="tresGras" taille={15} couleur={couleurs.danger}>Paiement non confirmé</Texte>
+                                <Texte graisse="moyen" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
+                                    La compagnie n'a pas trouvé votre paiement. Vos places ont été libérées.
+                                </Texte>
+                                {!!invoiceData.reservation.motif_refus && (
+                                    <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
+                                        Motif : {invoiceData.reservation.motif_refus}
+                                    </Texte>
+                                )}
+                                <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>{MESSAGE_PAIEMENT_REFUSE}</Texte>
+                            </View>
+                        </View>
+                    )}
+
+                    {/* Reste à payer au guichet (moitié payée) */}
+                    {resteAPayer > 0 && (statutNum === 2 || statutNum === 3) && statut?.groupe === 'avenir' && (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: couleurs.alerteFond }}>
+                            <Ionicons name="cash-outline" size={22} color={couleurs.alerte} />
+                            <Texte graisse="tresGras" taille={14.5} couleur={couleurs.alerte} style={{ flex: 1 }}>
+                                Reste à payer au guichet : {formatAriary(resteAPayer)} Ar
+                            </Texte>
+                        </View>
+                    )}
+
                     {/* QR code (billets confirmés à venir) */}
-                    {invoiceData.reservation.statut === 2 && statut?.groupe === 'avenir' && getQrString() ? (
+                    {pret && statut?.groupe === 'avenir' && getQrString() ? (
                         <Carte style={{ alignItems: 'center', gap: 10 }}>
                             <View style={{ padding: 12, borderRadius: 16, borderWidth: 1, borderColor: couleurs.ligne }}>
                                 <QRCode value={getQrString()} size={200} color={couleurs.ocean950} backgroundColor="#FFFFFF" />
@@ -188,7 +232,7 @@ export default function ReservationDetailScreen() {
                             <Texte variante="legende" centre>{LEGENDE_QR}</Texte>
                         </Carte>
                     ) : null}
-                    {invoiceData.reservation.statut === 2 && statut?.groupe === 'avenir' && getQrString() ? <AvisSansInternet /> : null}
+                    {pret && statut?.groupe === 'avenir' && getQrString() ? <AvisSansInternet /> : null}
 
                     {/* Voyageurs */}
                     {(invoiceData.voyageurs || []).length > 0 && (
@@ -222,6 +266,12 @@ export default function ReservationDetailScreen() {
                             ) : (
                                 <Texte variante="legende">Aucun paiement enregistré.</Texte>
                             )}
+                            {Number(invoiceData.reservation.part_payee) === 50 && (
+                                <Ligne libelle="Payé" valeur={`${formatAriary(Number(invoiceData.reservation.montant_paye) || 0)} Ar (la moitié)`} />
+                            )}
+                            {resteAPayer > 0 && (
+                                <Ligne libelle="Reste au guichet" valeur={`${formatAriary(resteAPayer)} Ar`} />
+                            )}
                             <View style={{ paddingTop: 9, borderTopWidth: 1, borderTopColor: couleurs.separateur }}>
                                 <Ligne libelle="Total" valeur={`${formatAriary(Number(invoiceData.reservation.montant) || 0)} Ar`} fort />
                             </View>
@@ -234,7 +284,7 @@ export default function ReservationDetailScreen() {
                             <Texte variante="legende" centre>Possible jusqu’à 24 h avant le départ. Le billet n’est pas remboursé.</Texte>
                         </View>
                     )}
-                    {invoiceData.reservation.statut === 6 && (
+                    {statutNum === 6 && (
                         <Texte variante="legende" centre>Vous avez annulé ce billet. Il n’a pas été remboursé.</Texte>
                     )}
                 </ScrollView>

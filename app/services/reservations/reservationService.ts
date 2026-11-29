@@ -30,9 +30,12 @@ export const reservationService = {
         nb_voyageurs: number;
         montant_total: number;
         sieges: string[];
+        /** 100 = tout payer maintenant, 50 = la moitié (le reste au guichet le jour du voyage) */
+        part_payee?: 50 | 100;
+        /** Nom OU prénom : un seul suffit */
         voyageurs: Array<{
-            nom: string;
-            prenom: string;
+            nom?: string;
+            prenom?: string;
             phone: string;
             phone2: string;
             cin?: string;
@@ -50,33 +53,17 @@ export const reservationService = {
     },
 
     /**
-     * Confirme le paiement (Étape 5)
+     * Envoie la référence du paiement mobile money (Étape 5).
+     * La réservation passe « Paiement en vérification » (statut 3) : la compagnie
+     * compare la référence avec le SMS reçu, le client est prévenu par notification.
      */
-    confirmerReservation: async (resId: number, data: { type_paie_id: number; numero_paiement?: string }) => {
+    confirmerReservation: async (resId: number, data: { type_paie_id: number; numero_paiement: string; part_payee?: 50 | 100 }) => {
         try {
             const response = await apiClient.post(`/api/client/reservation/${resId}/confirm`, data);
             return response.data;
         } catch (error: any) {
             console.error('Erreur confirmerReservation:', error.message);
             throw error;
-        }
-    },
-
-    /**
-     * Initie le paiement en ligne PAPI d'une réservation.
-     * Renvoie { payment_url, transaction_id, montant } à ouvrir dans le navigateur.
-     * La confirmation arrive ensuite via le webhook PAPI (serveur-à-serveur).
-     */
-    payerReservation: async (resId: number) => {
-        try {
-            const response = await apiClient.post(`/api/client/reservation/${resId}/payer`);
-            return { statut: true, data: response.data?.data };
-        } catch (error: any) {
-            return {
-                statut: false,
-                message: error.response?.data?.message || 'Paiement en ligne indisponible',
-                data: null,
-            };
         }
     },
 

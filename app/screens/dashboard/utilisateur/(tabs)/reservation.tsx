@@ -123,14 +123,16 @@ export default function ReservationScreen() {
     return true;
   });
 
-  const parOnglet = historiqueFiltre.filter((res) => statutBillet(res?.statut, res?.date).groupe === onglet);
+  const parOnglet = historiqueFiltre.filter((res) => statutBillet(Number(res?.statut), res?.date).groupe === onglet);
+  // Paiements envoyés que la compagnie n'a pas encore vérifiés
+  const enVerification = historique.filter((res) => Number(res?.statut) === 3).length;
 
   // Prochain voyage confirmé (le plus proche dans le temps)
   const prochain = historique
-    .filter((res) => res?.statut === 2 && statutBillet(2, res?.date).groupe === 'avenir')
+    .filter((res) => Number(res?.statut) === 2 && statutBillet(2, res?.date).groupe === 'avenir')
     .sort((a, b) => (dateDepuisJJMMAAAA(a.date)?.getTime() || 0) - (dateDepuisJJMMAAAA(b.date)?.getTime() || 0))[0];
 
-  const compteur = (g: Onglet) => historiqueFiltre.filter((r) => statutBillet(r?.statut, r?.date).groupe === g).length;
+  const compteur = (g: Onglet) => historiqueFiltre.filter((r) => statutBillet(Number(r?.statut), r?.date).groupe === g).length;
 
   const libelleFiltre = filtreActif
     ? dateDebut && dateFin
@@ -184,6 +186,16 @@ export default function ReservationScreen() {
           </View>
         ) : (
           <>
+            {/* Paiements en cours de vérification par la compagnie */}
+            {enVerification > 0 && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: couleurs.alerteFond }}>
+                <Ionicons name="hourglass-outline" size={20} color={couleurs.alerte} />
+                <Texte graisse="gras" taille={12.5} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
+                  {enVerification > 1 ? `${enVerification} paiements en vérification` : '1 paiement en vérification'} : la compagnie vérifie. Vous recevrez une notification dès que votre billet est prêt.
+                </Texte>
+              </View>
+            )}
+
             {/* Prochain voyage */}
             {prochain ? (
               <Carte marine onPress={() => ouvrirDetail(prochain.id)} accessibilityLabel={`Prochain voyage : ${prochain.trajet}, le ${prochain.date} à ${prochain.heure}`} style={{ gap: 12 }}>
@@ -195,6 +207,7 @@ export default function ReservationScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)', gap: 10 }}>
                   <Texte graisse="gras" taille={13} couleur="#FFFFFF" style={{ flex: 1 }}>
                     {prochain.date} · {prochain.heure} · {prochain.nb_voyageurs} voyageur{prochain.nb_voyageurs > 1 ? 's' : ''}
+                    {Number(prochain.reste_a_payer) > 0 ? `\nReste à payer au guichet : ${formatAriary(Number(prochain.reste_a_payer))} Ar` : ''}
                   </Texte>
                   <Pressable
                     onPress={() => openQrModal(prochain.id)}
@@ -277,7 +290,9 @@ export default function ReservationScreen() {
             ) : (
               <Carte padding={0}>
                 {parOnglet.map((res, index) => {
-                  const s = statutBillet(res?.statut, res?.date);
+                  const statutNum = Number(res?.statut);
+                  const s = statutBillet(statutNum, res?.date);
+                  const reste = Number(res?.reste_a_payer) || 0;
                   const v = vignetteDate(res?.date);
                   return (
                     <Pressable
@@ -297,8 +312,19 @@ export default function ReservationScreen() {
                           {res?.heure} · N° {res?.numero} · {formatAriary(Number(res?.montant) || 0)} Ar
                         </Texte>
                         <Pastille libelle={s.libelle} tonalite={s.tonalite} />
+                        {statutNum === 3 && (
+                          <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>La compagnie vérifie votre paiement</Texte>
+                        )}
+                        {statutNum === 7 && (
+                          <Texte graisse="gras" taille={12} couleur={couleurs.danger} numberOfLines={2}>
+                            {res?.motif_refus ? `Motif : ${res.motif_refus}. ` : ''}Touchez pour savoir quoi faire
+                          </Texte>
+                        )}
+                        {reste > 0 && (statutNum === 2 || statutNum === 3) && s.groupe === 'avenir' && (
+                          <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>Reste à payer au guichet : {formatAriary(reste)} Ar</Texte>
+                        )}
                       </View>
-                      {res?.statut === 2 && s.groupe === 'avenir' ? (
+                      {statutNum === 2 && s.groupe === 'avenir' ? (
                         <BoutonIcone icone="qr-code-outline" libelle="Afficher le QR code" onPress={() => openQrModal(res.id)} />
                       ) : (
                         <Ionicons name="chevron-forward" size={18} color={couleurs.grisClair} />

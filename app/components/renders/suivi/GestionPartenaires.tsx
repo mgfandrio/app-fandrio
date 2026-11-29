@@ -89,13 +89,11 @@ export function GestionPartenaires({ visible, onClose }: { visible: boolean; onC
   };
 
   const retirer = (c: CompagnieSuivi) => {
-    if (partenaires.length <= 1) {
-      message('Dernier partenaire', 'Votre compagnie doit garder au moins une compagnie partenaire. Ajoutez-en une autre avant de retirer celle-ci.', 'warning');
-      return;
-    }
+    // Retirer le dernier partenaire est permis, mais déconseillé : on le dit clairement
+    const dernier = partenaires.length <= 1;
     showDialog({
       title: `Retirer ${c.nom} ?`,
-      message: `Vous ne recevrez plus le suivi de ses voitures et elle ne recevra plus celui des vôtres. Vos voyages pas encore partis vers ${c.province?.nom || 'sa province'} n'auront plus de compagnie de réception.`,
+      message: `Vous ne recevrez plus le suivi de ses voitures et elle ne recevra plus celui des vôtres. Vos voyages pas encore partis vers ${c.province?.nom || 'sa province'} n'auront plus de compagnie de réception.${dernier ? "\n\nC'est votre dernière compagnie partenaire : nous vous recommandons d'en garder au moins une pour suivre vos voitures jusqu'à destination." : ''}`,
       type: 'danger',
       confirmText: 'Retirer',
       cancelText: 'Annuler',
@@ -141,7 +139,7 @@ export function GestionPartenaires({ visible, onClose }: { visible: boolean; onC
                 <Carte style={{ alignItems: 'center', gap: 8, paddingVertical: 22 }}>
                   <Ionicons name="people-outline" size={30} color={couleurs.alerte} />
                   <Texte graisse="tresGras" taille={15} centre>Aucune compagnie partenaire</Texte>
-                  <Texte variante="legende" centre>Ajoutez au moins une compagnie pour suivre vos voitures jusqu'à destination.</Texte>
+                  <Texte variante="legende" centre>Recommandé : ajoutez au moins une compagnie pour suivre vos voitures jusqu'à destination.</Texte>
                   <Bouton titre="Ajouter une compagnie" compact icone="add" onPress={() => setVue('ajouter')} style={{ marginTop: 4 }} />
                 </Carte>
               ) : (

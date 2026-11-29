@@ -18,10 +18,12 @@ export interface BoutonIconeProps {
   variante?: 'clair' | 'marine' | 'plein';
   /** Compteur affiché en haut à droite (notifications). */
   compteur?: number;
+  /** Pastille rouge vif : il y a des notifications urgentes (paiement, remboursement...). */
+  compteurUrgent?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function BoutonIcone({ icone, onPress, libelle, variante = 'clair', compteur, style }: BoutonIconeProps) {
+export function BoutonIcone({ icone, onPress, libelle, variante = 'clair', compteur, compteurUrgent, style }: BoutonIconeProps) {
   const fond = variante === 'marine' ? 'rgba(255,255,255,0.08)' : variante === 'plein' ? couleurs.ocean800 : couleurs.surface;
   const couleurIcone = variante === 'clair' ? couleurs.ocean950 : '#FFFFFF';
 
@@ -34,7 +36,7 @@ export function BoutonIcone({ icone, onPress, libelle, variante = 'clair', compt
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={compteur ? `${libelle}, ${compteur} non lus` : libelle}
+      accessibilityLabel={compteur ? `${libelle}, ${compteur} non lus${compteurUrgent ? ', dont urgentes' : ''}` : libelle}
       hitSlop={4}
       style={[
         {
@@ -62,7 +64,7 @@ export function BoutonIcone({ icone, onPress, libelle, variante = 'clair', compt
             height: 18,
             paddingHorizontal: 4,
             borderRadius: 9,
-            backgroundColor: couleurs.ocean800,
+            backgroundColor: compteurUrgent ? couleurs.danger : couleurs.ocean800,
             borderWidth: 2,
             borderColor: variante === 'marine' ? couleurs.ocean950 : couleurs.fond,
             alignItems: 'center',

@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, ScrollView, ActivityIndicator, Pressable, Linking, StatusBar, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, ScrollView, ActivityIndicator, Pressable, StatusBar, Platform, KeyboardAvoidingView } from 'react-native';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import QRCode from 'react-native-qrcode-svg';
 import * as Clipboard from 'expo-clipboard';
 import { provinceService } from '../../../../services/provinces/provinceService';
 import { voyageService } from '../../../../services/voyages/voyageService';
@@ -25,13 +24,13 @@ import {
     LegendePlan, Pastille, PlanSieges, Texte,
 } from '@/app/components/ui';
 import { couleurs, dateLocaleISO, formatAriary } from '@/app/theme/ocean';
-import { LEGENDE_QR, AvisSansInternet } from '@/app/components/billets/AvisSansInternet';
-import { memoriserBillet } from '@/app/services/reservations/billetsHorsLigne';
 
 import { MESSAGE_TELEPHONE, saisirTelephone, telephoneValide } from '../../../../utils/telephone';
 /*
  * Parcours de réservation (étapes internes) :
- *   1 Itinéraire  2 Voyage  3 Sièges  4 Voyageurs  5 Paiement  6 Billet
+ *   1 Itinéraire  2 Voyage  3 Sièges  4 Voyageurs  5 Paiement  6 Paiement envoyé
+ * Après l'envoi de la référence, la compagnie vérifie le paiement : le client
+ * n'attend pas, il reçoit une notification quand son billet est prêt.
  * Depuis l'accueil (voyage déjà choisi), on démarre directement à l'étape 3.
  */
 
@@ -49,6 +48,11 @@ function nomChauffeur(c: any) {
     if (!c || c === 'N/A') return '';
     if (typeof c === 'string') return c;
     return [c.prenom, c.nom].filter(Boolean).join(' ');
+}
+
+/** Moitié à payer maintenant : arrondie à l'ariary supérieur (comme l'API). */
+function montantSelonPart(total: number, part: 50 | 100) {
+    return part === 50 ? Math.ceil(total / 2) : total;
 }
 
 /** Infos affichées dans la fenêtre « Reprendre votre réservation ». */
@@ -80,12 +84,14 @@ export default function ReserverScreen() {
     const [voyageurs, setVoyageurs] = useState<any[]>([]);
     const [paymentMode, setPaymentMode] = useState<any>(null);
     const [reservationResult, setReservationResult] = useState<any>(null);
-    const [invoiceData, setInvoiceData] = useState<any>(null);
+    // Réponse de l'API après l'envoi de la référence (écran « Paiement envoyé »)
+    const [paiementEnvoye, setPaiementEnvoye] = useState<any>(null);
+    // 100 = tout payer maintenant, 50 = la moitié (le reste au guichet le jour du voyage)
+    const [partPayee, setPartPayee] = useState<50 | 100>(100);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
     const [copiedField, setCopiedField] = useState<string | null>(null);
     const [transactionRef, setTransactionRef] = useState('');
     const [transactionRefError, setTransactionRefError] = useState<string | null>(null);
-    const [papiWaiting, setPapiWaiting] = useState(false);
     const [utilisateur, setUtilisateur] = useState<any>(null);
 
     // Réseau
@@ -316,6 +322,9 @@ export default function ReserverScreen() {
     const totalTheorique = selectedSeats.length * (selectedVoyage?.trajet?.tarif || 0);
     // Le montant renvoyé par l'API fait foi une fois la réservation créée
     const totalAPayer = Number(reservationResult?.montant_total ?? totalTheorique) || 0;
+    // Ce que le client envoie maintenant et ce qu'il paiera au guichet
+    const montantAEnvoyer = montantSelonPart(totalAPayer, partPayee);
+    const resteAuGuichet = Math.max(0, totalAPayer - montantAEnvoyer);
 
     const createInitialReservation = async () => {
         if (!selectedVoyage) return;
@@ -324,9 +333,20 @@ export default function ReserverScreen() {
             nb_voyageurs: selectedSeats.length,
             montant_total: totalTheorique,
             sieges: selectedSeats,
-            voyageurs,
+            part_payee: partPayee,
+            // Nom OU prénom : un seul suffit ; le champ vide n'est pas envoyé
+            voyageurs: voyageurs.map((v) => ({
+                nom: (v.nom || '').trim() || undefined,
+                prenom: (v.prenom || '').trim() || undefined,
+                phone: v.phone,
+                phone2: v.phone2,
+                cin: v.cin || undefined,
+                age: v.age ? Number(v.age) : undefined,
+                siege_numero: v.siege_numero,
+            })),
         };
-        const sauvegarde = { ...data, voyage: selectedVoyage, voyageInfo: infosVoyage(selectedVoyage) };
+        // On sauvegarde les voyageurs tels que saisis (« C'est moi », numéro d'urgence modifié...)
+        const sauvegarde = { ...data, voyageurs, voyage: selectedVoyage, voyageInfo: infosVoyage(selectedVoyage) };
 
         // Sauvegarde avant l'envoi : reprise possible après une coupure ou un plantage
         await savePendingReservation({ payload: sauvegarde, step: 4 });
@@ -403,13 +423,18 @@ export default function ReserverScreen() {
             const response = await reservationService.confirmerReservation(reservationResult.res_id, {
                 type_paie_id: paymentMode.type_paie_id,
                 numero_paiement: cleanRef,
+                part_payee: partPayee,
             });
             if (response.statut) {
                 pendingRetryRef.current = null;
                 await clearPendingReservation();
                 stopTimer();
                 setTransactionRef('');
-                fetchInvoice();
+                // Pas de billet ici : la compagnie vérifie le paiement, le client sera notifié
+                setPaiementEnvoye({ ...(response.data || {}), message: response.message, operateur: paymentMode?.nom_paie || paymentMode?.type_paie });
+                setCurrentStep(6);
+            } else {
+                alerte('Envoi impossible', response.message || "La référence n'a pas pu être envoyée. Réessayez.", 'danger');
             }
         } catch (error: any) {
             if (error?.offline || error?.isNetworkError) {
@@ -457,61 +482,6 @@ export default function ReserverScreen() {
         });
     };
 
-    const fetchInvoice = async () => {
-        try {
-            const response = await reservationService.obtenirFacture(reservationResult.res_id);
-            if (response.statut) {
-                setInvoiceData(response.data);
-                memoriserBillet(response.data);
-                setCurrentStep(6);
-            }
-        } catch (error) {
-            console.error('Error fetching invoice:', error);
-            router.replace(BILLETS);
-        }
-    };
-
-    // Paiement en ligne PAPI (compagnies qui l'ont activé)
-    const handlePayerEnLigne = async () => {
-        if (!reservationResult?.res_id) return;
-        setLoading(true);
-        try {
-            const res = await reservationService.payerReservation(reservationResult.res_id);
-            if (res.statut && res.data?.payment_url) {
-                setPapiWaiting(true);
-                await Linking.openURL(res.data.payment_url);
-            } else {
-                alerte('Paiement indisponible', res.message || "Le paiement en ligne n'est pas disponible pour le moment.", 'danger');
-            }
-        } catch (error: any) {
-            alerte('Paiement impossible', error?.message || 'Impossible de démarrer le paiement en ligne.', 'danger');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // Vérifie (via la facture) si le paiement PAPI a été confirmé par le webhook
-    const handleVerifierPaiement = async () => {
-        if (!reservationResult?.res_id) return;
-        setLoading(true);
-        try {
-            const response = await reservationService.obtenirFacture(reservationResult.res_id);
-            if (response.statut && response.data?.reservation?.statut === 2) {
-                await clearPendingReservation();
-                stopTimer();
-                setInvoiceData(response.data);
-                memoriserBillet(response.data);
-                setCurrentStep(6);
-            } else {
-                alerte('Paiement en attente', "Le paiement n'est pas encore confirmé. Si vous venez de payer, patientez quelques secondes puis appuyez à nouveau sur « Vérifier le paiement ».", 'info');
-            }
-        } catch (error: any) {
-            alerte('Vérification impossible', error?.message || 'Vérification impossible pour le moment.', 'danger');
-        } finally {
-            setLoading(false);
-        }
-    };
-
     const handleNext = () => {
         if (currentStep === 1) findVoyages();
         else if (currentStep === 2) {
@@ -527,11 +497,12 @@ export default function ReserverScreen() {
                 setCurrentStep(4);
             }
         } else if (currentStep === 4) {
-            const isValid = voyageurs.every((v) =>
-                v.nom.trim() !== '' && v.prenom.trim() !== '' && v.phone.trim() !== '' && v.phone2.trim() !== ''
-            );
-            if (!isValid) alerte('Informations manquantes', 'Renseignez le nom, le prénom, le téléphone et le contact d\'urgence de chaque voyageur.');
-            else if (!voyageurs.every((v) => telephoneValide(v.phone) && telephoneValide(v.phone2))) alerte('Numéro de téléphone incorrect', MESSAGE_TELEPHONE + ' Vérifiez le téléphone et le contact d\'urgence de chaque voyageur.');
+            // Nom OU prénom : un seul suffit
+            const sansNom = voyageurs.findIndex((v) => !(v.nom || '').trim() && !(v.prenom || '').trim());
+            const sansTel = voyageurs.findIndex((v) => !(v.phone || '').trim() || !(v.phone2 || '').trim());
+            if (sansNom >= 0) alerte('Nom manquant', `Voyageur ${sansNom + 1} : écrivez son nom ou son prénom (un seul suffit).`);
+            else if (sansTel >= 0) alerte('Numéro manquant', `Voyageur ${sansTel + 1} : écrivez son numéro de téléphone et le numéro en cas d'urgence.`);
+            else if (!voyageurs.every((v) => telephoneValide(v.phone) && telephoneValide(v.phone2))) alerte('Numéro de téléphone incorrect', MESSAGE_TELEPHONE + " Vérifiez le téléphone et le numéro en cas d'urgence de chaque voyageur.");
             else createInitialReservation();
         } else if (currentStep === 5) {
             confirmPayment();
@@ -549,7 +520,15 @@ export default function ReserverScreen() {
     const updateVoyageur = (index: number, field: string, value: string) => {
         setVoyageurs((prev) => {
             const updated = [...prev];
-            updated[index] = { ...updated[index], [field]: value };
+            const v = { ...updated[index], [field]: value };
+            if (field === 'phone2') {
+                // Modifié à la main : on ne le remplace plus automatiquement
+                v.urgenceModifiee = true;
+            } else if (field === 'phone' && !v.urgenceModifiee && telephoneValide(value)) {
+                // Numéro en cas d'urgence pré-rempli avec le premier numéro saisi (modifiable)
+                v.phone2 = value;
+            }
+            updated[index] = v;
             return updated;
         });
     };
@@ -559,7 +538,11 @@ export default function ReserverScreen() {
         setVoyageurs((prev) => {
             const updated = [...prev];
             updated[index] = coche && utilisateur
-                ? { ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '', phone: utilisateur.telephone || '' }
+                ? {
+                    ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '', phone: utilisateur.telephone || '',
+                    // Numéro en cas d'urgence pré-rempli tant qu'il n'a pas été modifié à la main
+                    ...(!updated[index].urgenceModifiee && telephoneValide(utilisateur.telephone) ? { phone2: saisirTelephone(utilisateur.telephone) } : {}),
+                }
                 : { ...updated[index], moi: false };
             return updated;
         });
@@ -573,7 +556,6 @@ export default function ReserverScreen() {
     const recommencerSieges = () => {
         setReservationResult(null);
         setExpiree(false);
-        setPapiWaiting(false);
         setPaymentMode(null);
         setSelectedSeats([]);
         setCurrentStep(3);
@@ -805,12 +787,18 @@ export default function ReserverScreen() {
                     <CaseACocher coche={!!v.moi} onChange={(c) => remplirAvecMoi(index, c)} libelle="C'est moi" />
                 )}
             </View>
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                    <ChampSaisie libelle="Prénom" obligatoire value={v.prenom} onChangeText={(val) => updateVoyageur(index, 'prenom', val)} autoCapitalize="words" placeholder="Prénom" />
+            <View style={{ gap: 6 }}>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                        <ChampSaisie libelle="Prénom" value={v.prenom} onChangeText={(val) => updateVoyageur(index, 'prenom', val)} autoCapitalize="words" placeholder="Prénom" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <ChampSaisie libelle="Nom" value={v.nom} onChangeText={(val) => updateVoyageur(index, 'nom', val)} autoCapitalize="words" placeholder="Nom" />
+                    </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                    <ChampSaisie libelle="Nom" obligatoire value={v.nom} onChangeText={(val) => updateVoyageur(index, 'nom', val)} autoCapitalize="words" placeholder="Nom" />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Ionicons name="information-circle-outline" size={16} color={couleurs.ocean800} />
+                    <Texte graisse="gras" taille={12.5} couleur={couleurs.ocean800}>Nom ou prénom : un seul suffit</Texte>
                 </View>
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -823,14 +811,16 @@ export default function ReserverScreen() {
             </View>
             <ChampSaisie libelle="Téléphone" obligatoire value={v.phone} onChangeText={(val) => updateVoyageur(index, 'phone', saisirTelephone(val))} maxLength={10} keyboardType="number-pad" placeholder="032 XX XXX XX" />
             <ChampSaisie
-                libelle="Contact d'urgence"
+                libelle="Numéro en cas d'urgence"
                 obligatoire
                 value={v.phone2}
                 onChangeText={(val) => updateVoyageur(index, 'phone2', saisirTelephone(val))}
                 keyboardType="number-pad"
                 maxLength={10}
                 placeholder="034 XX XXX XX"
-                aide="Un proche à prévenir en cas de problème sur la route."
+                aide={v.urgenceModifiee
+                    ? 'Un proche à prévenir en cas de problème sur la route.'
+                    : 'Rempli avec le numéro ci-dessus. Vous pouvez mettre celui d\'un proche.'}
             />
         </Carte>
     );
@@ -840,7 +830,7 @@ export default function ReserverScreen() {
             {resumeVoyage()}
             <View style={{ gap: 2 }}>
                 <Texte variante="titre" taille={22}>Qui voyage ?</Texte>
-                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Le nom doit correspondre à la pièce d'identité.</Texte>
+                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Écrivez le nom ou le prénom de chaque voyageur, comme sur sa pièce d'identité.</Texte>
             </View>
             {voyageurs.map(renderVoyageur)}
         </View>
@@ -848,8 +838,16 @@ export default function ReserverScreen() {
 
     const renderStep5 = () => {
         const modes = selectedVoyage?.compagnie?.modes_paiement || [];
-        const papiActif = selectedVoyage?.compagnie?.papi_actif === true;
         const urgent = timeLeft <= 30;
+        const moitie = montantSelonPart(totalAPayer, 50);
+        const choixPart: { part: 50 | 100; titre: string; detail: string }[] = [
+            { part: 100, titre: 'Je paie tout maintenant', detail: `${formatAriary(totalAPayer)} Ar à envoyer` },
+            {
+                part: 50,
+                titre: 'Je paie la moitié maintenant',
+                detail: `${formatAriary(moitie)} Ar maintenant, le reste (${formatAriary(totalAPayer - moitie)} Ar) au guichet le jour du voyage`,
+            },
+        ];
 
         return (
             <View style={{ gap: 14 }}>
@@ -886,58 +884,72 @@ export default function ReserverScreen() {
                     </View>
                 </Carte>
 
-                {papiActif ? (
-                    <Carte style={{ alignItems: 'center', gap: 8 }}>
-                        <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: couleurs.ocean50, alignItems: 'center', justifyContent: 'center' }}>
-                            <Ionicons name="shield-checkmark" size={26} color={couleurs.ocean800} />
-                        </View>
-                        <Texte graisse="tresGras" taille={16}>Paiement sécurisé en ligne</Texte>
-                        <Texte variante="legende" centre>Payez par MVola, Orange Money, Airtel Money ou carte. La confirmation est automatique.</Texte>
-                        {papiWaiting && (
-                            <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 12, backgroundColor: couleurs.alerteFond, marginTop: 4 }}>
-                                <Ionicons name="information-circle-outline" size={18} color={couleurs.alerte} />
-                                <Texte graisse="moyen" taille={12.5} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
-                                    Après avoir payé sur la page ouverte, revenez ici et appuyez sur « Vérifier le paiement ».
-                                </Texte>
-                            </View>
-                        )}
-                    </Carte>
-                ) : (
-                    <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
-                        <Texte variante="etiquette" style={{ marginLeft: 2 }}>Payer avec</Texte>
-                        {modes.length === 0 && (
-                            <Carte style={{ backgroundColor: couleurs.alerteFond, borderColor: couleurs.alerteFond }}>
-                                <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Cette compagnie n'a pas encore configuré de mode de paiement.</Texte>
-                            </Carte>
-                        )}
-                        {modes.map((mode: any) => {
-                            const choisi = paymentMode?.type_paie_id === mode.type_paie_id;
-                            const nom = mode.nom_paie || mode.type_paie;
-                            return (
-                                <Pressable
-                                    key={mode.type_paie_id}
-                                    onPress={() => setPaymentMode(mode)}
-                                    accessibilityRole="radio"
-                                    accessibilityState={{ checked: choisi }}
-                                    style={{
-                                        flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14,
-                                        borderWidth: 1.5, borderColor: choisi ? couleurs.ocean800 : couleurs.champ,
-                                        backgroundColor: choisi ? '#F3F8FD' : couleurs.surface,
-                                    }}
-                                >
-                                    <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: couleurs.ocean50, alignItems: 'center', justifyContent: 'center' }}>
-                                        <Ionicons name="phone-portrait-outline" size={20} color={couleurs.ocean800} />
-                                    </View>
-                                    <View style={{ flex: 1 }}>
-                                        <Texte graisse="tresGras" taille={14.5}>{nom}</Texte>
-                                        {!!mode.numero && <Texte variante="legende">{mode.numero}</Texte>}
-                                    </View>
-                                    <Ionicons name={choisi ? 'radio-button-on' : 'radio-button-off'} size={22} color={choisi ? couleurs.ocean800 : couleurs.grisClair} />
-                                </Pressable>
-                            );
-                        })}
-                    </View>
-                )}
+                {/* Payer tout ou la moitié */}
+                <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
+                    <Texte variante="etiquette" style={{ marginLeft: 2 }}>Combien payez-vous maintenant ?</Texte>
+                    {choixPart.map((c) => {
+                        const choisi = partPayee === c.part;
+                        return (
+                            <Pressable
+                                key={c.part}
+                                onPress={() => setPartPayee(c.part)}
+                                accessibilityRole="radio"
+                                accessibilityState={{ checked: choisi }}
+                                accessibilityLabel={`${c.titre}. ${c.detail}`}
+                                style={{
+                                    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14,
+                                    borderWidth: 1.5, borderColor: choisi ? couleurs.ocean800 : couleurs.champ,
+                                    backgroundColor: choisi ? couleurs.ocean50 : couleurs.surface,
+                                }}
+                            >
+                                <Ionicons name={choisi ? 'radio-button-on' : 'radio-button-off'} size={22} color={choisi ? couleurs.ocean800 : couleurs.grisClair} />
+                                <View style={{ flex: 1 }}>
+                                    <Texte graisse="tresGras" taille={14.5}>{c.titre}</Texte>
+                                    <Texte graisse="moyen" taille={12.5} couleur={couleurs.encreDouce} style={{ lineHeight: 18 }}>{c.detail}</Texte>
+                                </View>
+                            </Pressable>
+                        );
+                    })}
+                </View>
+
+                {/* Moyen de paiement mobile money de la compagnie */}
+                <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
+                    <Texte variante="etiquette" style={{ marginLeft: 2 }}>Payer avec</Texte>
+                    {modes.length === 0 && (
+                        <Carte style={{ backgroundColor: couleurs.alerteFond, borderColor: couleurs.alerteFond }}>
+                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Cette compagnie n'a pas encore de numéro de paiement. Réservez au guichet de la compagnie.</Texte>
+                        </Carte>
+                    )}
+                    {modes.map((mode: any) => {
+                        const choisi = paymentMode?.type_paie_id === mode.type_paie_id;
+                        const nom = mode.nom_paie || mode.type_paie;
+                        return (
+                            <Pressable
+                                key={mode.type_paie_id}
+                                onPress={() => setPaymentMode(mode)}
+                                accessibilityRole="radio"
+                                accessibilityState={{ checked: choisi }}
+                                style={{
+                                    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14,
+                                    borderWidth: 1.5, borderColor: choisi ? couleurs.ocean800 : couleurs.champ,
+                                    backgroundColor: choisi ? couleurs.ocean50 : couleurs.surface,
+                                }}
+                            >
+                                <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: couleurs.ocean50, alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name="phone-portrait-outline" size={20} color={couleurs.ocean800} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Texte graisse="tresGras" taille={14.5}>{nom}</Texte>
+                                    {!!mode.numero && <Texte graisse="gras" taille={13} couleur={couleurs.encreDouce}>{mode.numero}</Texte>}
+                                    {!!mode.titulaire && <Texte variante="legende">Au nom de {mode.titulaire}</Texte>}
+                                </View>
+                                <Ionicons name={choisi ? 'radio-button-on' : 'radio-button-off'} size={22} color={choisi ? couleurs.ocean800 : couleurs.grisClair} />
+                            </Pressable>
+                        );
+                    })}
+                </View>
+
+                <AvertissementsPaiement />
 
                 {/* Paiement manuel : numéro, montant, référence */}
                 <FeuilleModale
@@ -947,7 +959,7 @@ export default function ReserverScreen() {
                     sousTitre={`Temps restant ${formatTime(timeLeft)}`}
                     pied={
                         <Bouton
-                            titre="J'ai effectué le paiement"
+                            titre="J'ai payé, envoyer la référence"
                             onPress={handlePaymentConfirmed}
                             chargement={loading}
                             desactive={!transactionRef.trim()}
@@ -957,7 +969,12 @@ export default function ReserverScreen() {
                     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, gap: 14 }}>
                         <View style={{ alignItems: 'center', padding: 16, borderRadius: 16, backgroundColor: couleurs.ocean50 }}>
                             <Texte variante="etiquette" couleur={couleurs.ocean800}>Montant exact à envoyer</Texte>
-                            <Texte variante="montant" taille={30} couleur={couleurs.ocean950}>{formatAriary(totalAPayer)} Ar</Texte>
+                            <Texte variante="montant" taille={30} couleur={couleurs.ocean950}>{formatAriary(montantAEnvoyer)} Ar</Texte>
+                            {partPayee === 50 && (
+                                <Texte graisse="gras" taille={12.5} couleur={couleurs.encreDouce} centre>
+                                    La moitié. Le reste ({formatAriary(resteAuGuichet)} Ar) se paie au guichet le jour du voyage.
+                                </Texte>
+                            )}
                         </View>
 
                         <Carte style={{ gap: 12, backgroundColor: couleurs.fond }}>
@@ -984,9 +1001,11 @@ export default function ReserverScreen() {
                         <View style={{ flexDirection: 'row', gap: 8 }}>
                             <Ionicons name="information-circle-outline" size={18} color={couleurs.ocean800} />
                             <Texte graisse="moyen" taille={13} couleur={couleurs.encreDouce} style={{ flex: 1, lineHeight: 19 }}>
-                                Envoyez le montant exact à ce numéro, puis saisissez la référence de la transaction reçue par SMS.
+                                Envoyez le montant exact à ce numéro, puis saisissez la référence de la transaction reçue par SMS. La compagnie la comparera avec le SMS qu'elle a reçu.
                             </Texte>
                         </View>
+
+                        <AvertissementsPaiement />
 
                         <ChampSaisie
                             libelle="Référence de la transaction"
@@ -1016,100 +1035,67 @@ export default function ReserverScreen() {
             <View style={{ gap: 8, alignItems: 'center' }}>
                 <Texte variante="titre" taille={23} centre>Le délai de paiement est écoulé</Texte>
                 <Texte graisse="moyen" taille={14.5} couleur={couleurs.gris} centre style={{ lineHeight: 21, maxWidth: 320 }}>
-                    {selectedSeats.length > 1 ? `Les sièges ${selectedSeats.join(', ')} ont été libérés` : `Le siège ${selectedSeats[0] || ''} a été libéré`} pour d'autres voyageurs. Aucun montant n'a été prélevé.
+                    {selectedSeats.length > 1 ? `Les sièges ${selectedSeats.join(', ')} ont été libérés` : `Le siège ${selectedSeats[0] || ''} a été libéré`} pour d'autres voyageurs.
                 </Texte>
             </View>
             <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 14, backgroundColor: couleurs.ocean50, alignSelf: 'stretch' }}>
                 <Ionicons name="information-circle-outline" size={18} color={couleurs.ocean800} />
                 <Texte graisse="moyen" taille={12.5} couleur={couleurs.encreDouce} style={{ flex: 1, lineHeight: 18 }}>
-                    Si votre paiement arrive malgré tout, il vous sera remboursé automatiquement. Suivez-le dans Remboursements.
+                    Si vous avez déjà envoyé l'argent, appelez la compagnie avec votre référence de paiement.
                 </Texte>
             </View>
         </View>
     );
 
     const renderStep6 = () => {
-        const qrData = invoiceData?.reservation?.qr_data || '';
-        let qrString = '';
-        try {
-            qrString = qrData ? atob(qrData) : '';
-        } catch {
-            qrString = qrData;
-        }
-
+        const p = paiementEnvoye || {};
+        const montantPaye = Number(p.montant_paye ?? montantAEnvoyer) || 0;
+        const reste = Number(p.reste_a_payer ?? resteAuGuichet) || 0;
         return (
             <View style={{ gap: 18 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: couleurs.succesVif, alignItems: 'center', justifyContent: 'center' }}>
-                        <Ionicons name="checkmark" size={26} color="#FFFFFF" />
+                <View style={{ alignItems: 'center', gap: 12, paddingTop: 8 }}>
+                    <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: couleurs.succesVif, alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name="checkmark" size={42} color={couleurs.surface} />
                     </View>
-                    <View style={{ flex: 1 }}>
-                        <Texte variante="titre" taille={21} couleur="#FFFFFF">Réservation confirmée</Texte>
-                        <Texte graisse="moyen" taille={13} couleur={couleurs.texteSurMarine}>
-                            {invoiceData?.reservation?.paiement?.type ? `Paiement ${invoiceData.reservation.paiement.type} reçu · ` : ''}{formatAriary(invoiceData?.reservation?.montant || 0)} Ar
-                        </Texte>
-                    </View>
+                    <Texte variante="titre" taille={24} couleur={couleurs.surface} centre>Paiement envoyé ✓</Texte>
+                    <Texte graisse="moyen" taille={14.5} couleur={couleurs.texteSurMarine} centre style={{ lineHeight: 21, maxWidth: 330 }}>
+                        La compagnie vérifie votre paiement. Vous recevrez une notification dès que votre billet est prêt.
+                    </Texte>
                 </View>
 
-                {/* Billet */}
-                <View style={{ backgroundColor: couleurs.surface, borderRadius: 22, overflow: 'hidden' }}>
-                    <View style={{ padding: 18, gap: 14 }}>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{invoiceData?.voyage?.compagnie || selectedVoyage?.compagnie?.nom}</Texte>
-                            <Texte graisse="gras" taille={12} couleur={couleurs.gris}>Billet {invoiceData?.reservation?.numero}</Texte>
-                        </View>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                            <View style={{ flex: 1 }}>
-                                <Texte graisse="tresGras" taille={18} numberOfLines={1}>{invoiceData?.voyage?.depart}</Texte>
-                            </View>
-                            <Ionicons name="bus-outline" size={20} color={couleurs.ocean800} />
-                            <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                                <Texte graisse="tresGras" taille={18} numberOfLines={1}>{invoiceData?.voyage?.arrivee}</Texte>
-                            </View>
-                        </View>
-                        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                            {[
-                                ['Date', invoiceData?.voyage?.date],
-                                ['Heure', invoiceData?.voyage?.heure],
-                                ['Sièges', (invoiceData?.voyageurs || []).map((v: any) => v.siege).join(', ') || selectedSeats.join(', ')],
-                            ].map(([l, val]) => (
-                                <View key={l}>
-                                    <Texte variante="etiquette" taille={10.5}>{l}</Texte>
-                                    <Texte graisse="tresGras" taille={14}>{val || '—'}</Texte>
-                                </View>
-                            ))}
-                        </View>
+                <Carte style={{ gap: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <Ionicons name="shield-checkmark-outline" size={20} color={couleurs.succes} />
+                        <Texte graisse="tresGras" taille={14.5} couleur={couleurs.succes} style={{ flex: 1 }}>Vos places sont gardées</Texte>
                     </View>
+                    {[
+                        ['Trajet', `${nomProvince(selectedVoyage?.trajet?.province_depart)} → ${nomProvince(selectedVoyage?.trajet?.province_arrivee)}`],
+                        ['Départ', `${selectedVoyage?.date || '—'} · ${String(selectedVoyage?.heure_depart || '—').slice(0, 5)}`],
+                        ['Sièges', selectedSeats.join(', ') || '—'],
+                        ['Envoyé', `${formatAriary(montantPaye)} Ar${p.operateur ? ` par ${p.operateur}` : ''}`],
+                        ['Référence', p.reference_paiement || '—'],
+                    ].map(([libelle, valeur]) => (
+                        <View key={libelle} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                            <Texte graisse="moyen" taille={13.5} couleur={couleurs.gris}>{libelle}</Texte>
+                            <Texte graisse="gras" taille={13.5} style={{ flexShrink: 1, textAlign: 'right' }} numberOfLines={2}>{valeur}</Texte>
+                        </View>
+                    ))}
+                    {reste > 0 && (
+                        <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 12, backgroundColor: couleurs.alerteFond }}>
+                            <Ionicons name="cash-outline" size={18} color={couleurs.alerte} />
+                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 19 }}>
+                                Reste à payer au guichet le jour du voyage : {formatAriary(reste)} Ar
+                            </Texte>
+                        </View>
+                    )}
+                </Carte>
 
-                    {/* Perforation */}
-                    <View style={{ height: 22, justifyContent: 'center' }}>
-                        <View style={{ position: 'absolute', left: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: couleurs.ocean950 }} />
-                        <View style={{ marginHorizontal: 18, borderTopWidth: 2, borderStyle: 'dashed', borderColor: couleurs.ocean100 }} />
-                        <View style={{ position: 'absolute', right: -11, width: 22, height: 22, borderRadius: 11, backgroundColor: couleurs.ocean950 }} />
-                    </View>
-
-                    <View style={{ alignItems: 'center', gap: 10, padding: 18, paddingTop: 10 }}>
-                        <View style={{ padding: 10, borderRadius: 14, borderWidth: 1, borderColor: couleurs.ligne }}>
-                            {qrString ? (
-                                <QRCode value={qrString} size={180} color={couleurs.ocean950} backgroundColor="#FFFFFF" />
-                            ) : (
-                                <View style={{ width: 180, height: 180, alignItems: 'center', justifyContent: 'center' }}>
-                                    <ActivityIndicator color={couleurs.ocean800} />
-                                </View>
-                            )}
-                        </View>
-                        <Texte variante="legende" centre>{LEGENDE_QR}</Texte>
-                        {(invoiceData?.voyageurs || []).length > 0 && (
-                            <View style={{ alignSelf: 'stretch', gap: 4, paddingTop: 8, borderTopWidth: 1, borderTopColor: couleurs.separateur }}>
-                                {invoiceData.voyageurs.map((v: any, i: number) => (
-                                    <Texte key={i} graisse="moyen" taille={13}>{v.prenom} {v.nom} · siège {v.siege}</Texte>
-                                ))}
-                            </View>
-                        )}
-                    </View>
+                <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                    <Ionicons name="notifications-outline" size={18} color={couleurs.ocean300} />
+                    <Texte graisse="moyen" taille={12.5} couleur={couleurs.texteSurMarine} style={{ flex: 1, lineHeight: 18 }}>
+                        Vous pouvez fermer l'application. Votre billet (avec son code QR) apparaîtra dans « Mes billets » dès que la compagnie aura confirmé.
+                    </Texte>
                 </View>
-
-                <AvisSansInternet />
             </View>
         );
     };
@@ -1120,7 +1106,7 @@ export default function ReserverScreen() {
     const etapesAffichees = debutAuxSieges ? ['Sièges', 'Voyageurs', 'Paiement'] : ['Trajet', 'Voyage', 'Sièges', 'Voyageurs', 'Paiement'];
     const indexEtape = Math.min(currentStep, 5) - (debutAuxSieges ? 3 : 1);
     const titres: Record<number, string> = {
-        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: 'Votre billet',
+        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: 'Paiement envoyé',
     };
 
     const piedEtapes = () => {
@@ -1133,21 +1119,12 @@ export default function ReserverScreen() {
             );
         }
         if (currentStep === 6) {
-            return <Bouton titre="Voir mes billets" variante="secondaire" onPress={() => router.replace(BILLETS)} style={{ backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' }} />;
+            return <Bouton titre="Voir mes billets" icone="ticket-outline" variante="secondaire" onPress={() => router.replace(BILLETS)} style={{ backgroundColor: couleurs.surface, borderColor: couleurs.surface }} />;
         }
         if (currentStep === 5) {
-            const papiActif = selectedVoyage?.compagnie?.papi_actif === true;
             return (
                 <View style={{ gap: 6 }}>
-                    {papiActif ? (
-                        papiWaiting ? (
-                            <Bouton titre="Vérifier le paiement" variante="succes" icone="refresh" onPress={handleVerifierPaiement} chargement={loading} />
-                        ) : (
-                            <Bouton titre={`Payer ${formatAriary(totalAPayer)} Ar`} icone="lock-closed" onPress={handlePayerEnLigne} chargement={loading} />
-                        )
-                    ) : (
-                        <Bouton titre="Continuer vers le paiement" onPress={confirmPayment} desactive={!paymentMode} chargement={loading} />
-                    )}
+                    <Bouton titre={`Payer ${formatAriary(montantAEnvoyer)} Ar`} onPress={confirmPayment} desactive={!paymentMode} chargement={loading} />
                     <Bouton titre="Abandonner la réservation" variante="lien" compact onPress={handleCancelProcess} />
                 </View>
             );
@@ -1309,6 +1286,26 @@ export default function ReserverScreen() {
                     </View>
                 )}
             </FeuilleModale>
+        </View>
+    );
+}
+
+/** Règles à connaître avant de payer : bien visibles (étape paiement et fenêtre de paiement). */
+function AvertissementsPaiement() {
+    return (
+        <View style={{ gap: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.alerteFond }}>
+                <Ionicons name="cash-outline" size={18} color={couleurs.alerte} style={{ marginTop: 1 }} />
+                <Texte graisse="gras" taille={13} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 19 }}>
+                    Les frais d'envoi et de retrait mobile money sont à votre charge.
+                </Texte>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.dangerFond }}>
+                <Ionicons name="alert-circle-outline" size={18} color={couleurs.danger} style={{ marginTop: 1 }} />
+                <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ flex: 1, lineHeight: 19 }}>
+                    Pas de remboursement si vous annulez.
+                </Texte>
+            </View>
         </View>
     );
 }

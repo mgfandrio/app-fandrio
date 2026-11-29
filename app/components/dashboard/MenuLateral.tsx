@@ -14,6 +14,8 @@ export interface ElementMenu {
   activeIcon: NomIcone;
   /** Pastille de compteur à droite (ex. réservations en attente). */
   compteur?: number;
+  /** Pastille rouge : action urgente (paiements à vérifier). */
+  urgent?: boolean;
 }
 
 export interface SectionMenu {
@@ -57,7 +59,7 @@ function LigneMenu({ item, actif, onPress }: { item: ElementMenu; actif: boolean
       <Ionicons name={actif ? item.activeIcon : item.icon} size={20} color={actif ? couleurs.ocean300 : ICONE_INACTIVE} />
       <Texte graisse={actif ? 'tresGras' : 'moyen'} taille={15} couleur={actif ? '#FFFFFF' : '#D5E2F0'} style={{ flex: 1 }}>{item.label}</Texte>
       {!!item.compteur && item.compteur > 0 && (
-        <View style={{ minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 999, backgroundColor: couleurs.ocean500, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ minWidth: 22, height: 20, paddingHorizontal: 6, borderRadius: 999, backgroundColor: item.urgent ? couleurs.danger : couleurs.ocean500, alignItems: 'center', justifyContent: 'center' }}>
           <Texte graisse="tresGras" taille={11} couleur="#FFFFFF">{item.compteur > 99 ? '99+' : item.compteur}</Texte>
         </View>
       )}

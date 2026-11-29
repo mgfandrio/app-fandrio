@@ -8,7 +8,7 @@ import { voyageService } from '../../services/voyages/voyageService';
 import echo from '../../services/echo/echoConfig';
 import { useConfirmDialog } from '../common/ConfirmDialog';
 import { Skeleton } from '../common/Skeleton';
-import { Bouton, Carte, CaseACocher, ChampSaisie, EnTete, Etapes, LegendePlan, PlanSieges, Texte } from '../ui';
+import { Bouton, Carte, CaseACocher, ChampSaisie, EnTete, Etapes, LegendePlan, PlanSieges, Segmente, Texte } from '../ui';
 import type { GrillePlan, SiegePlan } from '../ui';
 import { couleurs, formatAriary } from '../../theme/ocean';
 import { dateCourte, dateVoyage, statutValeur, titreJour } from '../../utils/voyageStatut';
@@ -63,6 +63,8 @@ export function VenteGuichet({ onClose }: Props) {
   const [selection, setSelection] = useState<string[]>([]);
   const [fiches, setFiches] = useState<Record<string, Fiche>>({});
   const [embarquer, setEmbarquer] = useState(false);
+  // Tout payer maintenant (100) ou la moitié (50, le reste avant l'embarquement)
+  const [part, setPart] = useState<'100' | '50'>('100');
   const [erreurs, setErreurs] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [vente, setVente] = useState<any>(null);
@@ -130,6 +132,7 @@ export function VenteGuichet({ onClose }: Props) {
     setErreurs(false);
     setVente(null);
     setEmbarquer(dateVoyage(v.date)?.getTime() === minuit().getTime());
+    setPart('100');
     setSieges([]);
     setGrille(null);
     setEtape('sieges');
@@ -143,6 +146,10 @@ export function VenteGuichet({ onClose }: Props) {
   const quand = voyage ? [dateCourte(dateVoyage(voyage.date)), String(voyage.heure_depart || '').slice(0, 5)].filter(Boolean).join(' · ') : '';
   const tries = useMemo(() => [...selection].sort((a, b) => Number(a) - Number(b)), [selection]);
   const total = tarif * selection.length;
+  // La moitié est interdite si les voyageurs montent tout de suite
+  const moitie = part === '50' && !embarquer;
+  const aEncaisser = moitie ? Math.ceil(total / 2) : total;
+  const resteApres = total - aEncaisser;
   const libres = sieges.filter((s) => s.statut === 'disponible').length;
 
   const basculer = (code: string) => setSelection((s) => (s.includes(code) ? s.filter((c) => c !== code) : [...s, code]));
@@ -158,13 +165,13 @@ export function VenteGuichet({ onClose }: Props) {
   };
 
   const encaisser = () => {
-    if (tries.some((c) => !(fiches[c]?.nom || '').trim())) {
+    if (tries.some((c) => !(fiches[c]?.nom || '').trim() && !(fiches[c]?.prenom || '').trim())) {
       setErreurs(true);
       return;
     }
     showDialog({
-      title: `Encaisser ${formatAriary(total)} Ar ?`,
-      message: `${selection.length} place${selection.length > 1 ? 's' : ''} (n° ${tries.join(', ')}) pour ${trajet}, ${quand}, payée${selection.length > 1 ? 's' : ''} en espèces. Le billet sera confirmé immédiatement.`,
+      title: `Encaisser ${formatAriary(aEncaisser)} Ar ?`,
+      message: `${selection.length} place${selection.length > 1 ? 's' : ''} (n° ${tries.join(', ')}) pour ${trajet}, ${quand}, en espèces.${moitie ? ` Moitié payée maintenant : il restera ${formatAriary(resteApres)} Ar à encaisser avant l’embarquement.` : ''} Le billet sera confirmé immédiatement.`,
       type: 'warning',
       confirmText: 'Encaisser',
       cancelText: 'Retour',
@@ -179,9 +186,10 @@ export function VenteGuichet({ onClose }: Props) {
       const r = await reservationAdminService.vendreAuGuichet({
         voyage_id: voyage.id,
         embarquer,
+        part_payee: moitie ? 50 : 100,
         voyageurs: tries.map((code) => ({
           siege: code,
-          nom: fiches[code].nom.trim(),
+          nom: fiches[code].nom.trim() || undefined,
           prenom: fiches[code].prenom.trim() || undefined,
           telephone: fiches[code].telephone.trim() || undefined,
         })),
@@ -310,7 +318,7 @@ export function VenteGuichet({ onClose }: Props) {
     <View style={{ gap: 12 }}>
       {tries.map((code, i) => {
         const f = fiches[code] || ficheVide;
-        const manque = erreurs && !f.nom.trim();
+        const manque = erreurs && !f.nom.trim() && !f.prenom.trim();
         return (
           <Carte key={code} style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -321,12 +329,13 @@ export function VenteGuichet({ onClose }: Props) {
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Nom" obligatoire value={f.nom} onChangeText={(t) => majFiche(code, 'nom', t)} autoCapitalize="words" erreur={manque ? 'Obligatoire' : undefined} />
+                <ChampSaisie libelle="Nom" value={f.nom} onChangeText={(t) => majFiche(code, 'nom', t)} autoCapitalize="words" erreur={manque ? 'Nom ou prénom' : undefined} />
               </View>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Prénom" value={f.prenom} onChangeText={(t) => majFiche(code, 'prenom', t)} autoCapitalize="words" />
+                <ChampSaisie libelle="Prénom" value={f.prenom} onChangeText={(t) => majFiche(code, 'prenom', t)} autoCapitalize="words" erreur={manque ? 'Nom ou prénom' : undefined} />
               </View>
             </View>
+            <Texte graisse="moyen" taille={12} couleur={manque ? couleurs.danger : couleurs.gris}>Nom ou prénom : un seul suffit.</Texte>
             <ChampSaisie libelle="Téléphone" placeholder="Facultatif" maxLength={10} keyboardType="number-pad" value={f.telephone} onChangeText={(t) => majFiche(code, 'telephone', saisirTelephone(t))} />
           </Carte>
         );
@@ -334,6 +343,31 @@ export function VenteGuichet({ onClose }: Props) {
 
       <Carte style={{ gap: 12 }}>
         <CaseACocher coche={embarquer} onChange={setEmbarquer} libelle="Les voyageurs montent à bord maintenant" />
+        <View style={{ gap: 6 }}>
+          <Texte graisse="gras" taille={13}>Le client paie</Texte>
+          <Segmente<'100' | '50'>
+            libelleAccessible="Le client paie"
+            valeur={embarquer ? '100' : part}
+            onChange={(v) => {
+              if (v === '50' && embarquer) {
+                alerte('Moitié impossible', 'Les voyageurs montent maintenant : ils doivent tout payer. Décochez « montent à bord maintenant » pour encaisser la moitié.');
+                return;
+              }
+              setPart(v);
+            }}
+            options={[
+              { valeur: '100', libelle: 'Tout' },
+              { valeur: '50', libelle: 'La moitié' },
+            ]}
+          />
+          <Texte graisse="moyen" taille={12} couleur={couleurs.gris} style={{ lineHeight: 17 }}>
+            {embarquer
+              ? 'Les voyageurs montent maintenant : ils paient tout.'
+              : moitie
+                ? `Encaissé maintenant : ${formatAriary(aEncaisser)} Ar. Reste ${formatAriary(resteApres)} Ar à encaisser avant l’embarquement.`
+                : `Encaissé maintenant : ${formatAriary(total)} Ar.`}
+          </Texte>
+        </View>
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.ocean50 }}>
           <Ionicons name="cash-outline" size={18} color={couleurs.ocean800} style={{ marginTop: 1 }} />
           <Texte graisse="moyen" taille={12.5} couleur={couleurs.ocean800} style={{ flex: 1, lineHeight: 18 }}>
@@ -352,9 +386,18 @@ export function VenteGuichet({ onClose }: Props) {
         </View>
         <Texte variante="titre" taille={22} centre>Vente enregistrée</Texte>
         <Texte graisse="moyen" taille={13.5} couleur={couleurs.gris} centre>
-          {formatAriary(Number(vente?.montant_total) || 0)} Ar encaissés en espèces
+          {formatAriary(Number(vente?.montant_paye ?? vente?.montant_total) || 0)} Ar encaissés en espèces
         </Texte>
       </View>
+
+      {Number(vente?.reste_a_payer) > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: couleurs.dangerFond, borderWidth: 1, borderColor: couleurs.dangerBord }}>
+          <Ionicons name="cash-outline" size={22} color={couleurs.danger} />
+          <Texte graisse="tresGras" taille={14} couleur={couleurs.danger} style={{ flex: 1, lineHeight: 20 }}>
+            Reste à payer : {formatAriary(Number(vente.reste_a_payer))} Ar, à encaisser avant l’embarquement.
+          </Texte>
+        </View>
+      )}
 
       <Carte style={{ alignItems: 'center', gap: 10 }}>
         <Texte variante="etiquette">Numéro du billet</Texte>
@@ -428,7 +471,7 @@ export function VenteGuichet({ onClose }: Props) {
                     <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris} numberOfLines={1}>
                       {selection.length ? `${selection.length} siège${selection.length > 1 ? 's' : ''} · n° ${tries.join(', ')}` : 'Aucun siège choisi'}
                     </Texte>
-                    <Texte variante="montant" taille={20}>{formatAriary(total)} <Texte graisse="gras" taille={13} couleur={couleurs.gris}>Ar</Texte></Texte>
+                    <Texte variante="montant" taille={20}>{formatAriary(etape === 'voyageurs' ? aEncaisser : total)} <Texte graisse="gras" taille={13} couleur={couleurs.gris}>Ar</Texte></Texte>
                   </View>
                   {etape === 'sieges' ? (
                     <Bouton titre="Continuer" onPress={() => setEtape('voyageurs')} desactive={selection.length === 0} />

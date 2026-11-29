@@ -13,11 +13,8 @@ export interface Compagnie {
   logo?: string;
   mode_vip?: boolean;
   mode_premium?: boolean;
-  mode_versement?: 'manuel' | 'automatique';
   seuil_voyages?: number;
   commission_active?: boolean;
-  papi_configure?: boolean;
-  papi_actif?: boolean;
   localisation?: {
     id: number;
     nom: string;
@@ -96,11 +93,7 @@ export interface CompagnieFormData {
   comp_localisation: number;
   provinces_desservies?: number[];
   modes_paiement?: (number | ModePaiementDetail)[];
-  comm_mode_versement?: 'manuel' | 'automatique';
   comm_seuil_voyages?: number;
-  papi_api_key?: string;
-  papi_webhook_secret?: string;
-  papi_actif?: boolean;
   admin_nom: string;
   admin_prenom: string;
   admin_email: string;
@@ -119,10 +112,6 @@ export interface CompagnieUpdateData {
   comp_localisation: number;
   provinces_desservies?: number[];
   modes_paiement?: (number | ModePaiementDetail)[];
-  comm_mode_versement?: 'manuel' | 'automatique';
   comm_seuil_voyages?: number;
-  papi_api_key?: string;
-  papi_webhook_secret?: string;
-  papi_actif?: boolean;
 }
 

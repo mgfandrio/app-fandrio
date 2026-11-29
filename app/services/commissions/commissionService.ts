@@ -16,6 +16,42 @@ class CommissionService {
   }
 
   /**
+   * Vue globale : ce qui est dû (pas encore collecté) et ce qui est déjà dans le portefeuille FANDRIO
+   */
+  async getVueGlobale() {
+    try {
+      const response = await apiClient.get(`${this.BASE_PATH}/vue-globale`);
+      return handleApiResponse(response);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  }
+
+  /**
+   * Comptes mobile money de FANDRIO (où les compagnies versent la commission)
+   */
+  async getComptesFandrio() {
+    try {
+      const response = await apiClient.get('/api/admin/comptes-fandrio');
+      return handleApiResponse(response);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  }
+
+  /**
+   * Remplace la liste des comptes FANDRIO (un par opérateur)
+   */
+  async enregistrerComptesFandrio(comptes: { type_paie_id: number; numero: string; titulaire: string; actif?: boolean }[]) {
+    try {
+      const response = await apiClient.put('/api/admin/comptes-fandrio', { comptes });
+      return handleApiResponse(response);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  }
+
+  /**
    * Évolution mois par mois : commissions, clients (nouveaux, actifs, perdus), compagnies
    */
   async getEvolution(mois = 12) {
@@ -30,7 +66,7 @@ class CommissionService {
   /**
    * Récupère la liste des compagnies avec résumé commissions
    */
-  async getCompagnies(filtres?: { recherche?: string; mode?: string; suspendu?: boolean }) {
+  async getCompagnies(filtres?: { recherche?: string; suspendu?: boolean }) {
     try {
       const response = await apiClient.get(`${this.BASE_PATH}/compagnies`, { params: filtres });
       return handleApiResponse(response);
@@ -64,9 +100,9 @@ class CommissionService {
   }
 
   /**
-   * Paramètres de versement de la commission : mode (manuel/automatique) et nombre de voyages par tranche
+   * Nombre de voyages par tranche de commission
    */
-  async updateVersement(compagnieId: number, data: { mode?: 'manuel' | 'automatique'; seuil?: number }) {
+  async updateVersement(compagnieId: number, data: { seuil: number }) {
     try {
       const response = await apiClient.patch(`${this.BASE_PATH}/compagnies/${compagnieId}/versement`, data);
       return handleApiResponse(response);
@@ -129,6 +165,18 @@ class CommissionService {
   async confirmerCollecte(collecteId: number) {
     try {
       const response = await apiClient.post(`${this.BASE_PATH}/collectes/${collecteId}/confirmer`);
+      return handleApiResponse(response);
+    } catch (error) {
+      return handleApiError(error);
+    }
+  }
+
+  /**
+   * Refuser un versement déclaré (référence introuvable) : la tranche redevient « à verser »
+   */
+  async refuserCollecte(collecteId: number, motif: string) {
+    try {
+      const response = await apiClient.post(`${this.BASE_PATH}/collectes/${collecteId}/refuser`, { motif });
       return handleApiResponse(response);
     } catch (error) {
       return handleApiError(error);

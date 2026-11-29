@@ -117,7 +117,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
               <Ionicons name={actifs.length ? 'shield-checkmark-outline' : 'alert-circle-outline'} size={22} color={actifs.length ? couleurs.succes : couleurs.alerte} />
               <Texte graisse="gras" taille={13} couleur={actifs.length ? couleurs.succes : couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
                 {actifs.length
-                  ? 'Paiement en ligne activé. Les billets sont confirmés automatiquement.'
+                  ? 'Vos clients paient sur ces numéros. Vérifiez chaque paiement reçu dans « Paiements à vérifier ».'
                   : 'Aucun moyen de paiement actif : vos clients ne peuvent pas payer leurs billets.'}
               </Texte>
             </View>

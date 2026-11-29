@@ -1,12 +1,13 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StatusBar, View } from 'react-native';
 import { useConfirmDialog } from '../../../components/common/ConfirmDialog';
 import { BarreOngletsAdmin, OngletAdmin } from '../../../components/dashboard/BarreOngletsAdmin';
 import { AccueilSys } from '../../../components/systeme/AccueilSys';
 import { CommissionsSys } from '../../../components/systeme/CommissionsSys';
 import { CompagniesSys } from '../../../components/systeme/CompagniesSys';
+import { ComptesFandrioSys } from '../../../components/systeme/ComptesFandrioSys';
 import { PlusSys } from '../../../components/systeme/PlusSys';
 import { ProvincesSys } from '../../../components/systeme/ProvincesSys';
 import { UtilisateursSys } from '../../../components/systeme/UtilisateursSys';
@@ -25,7 +26,13 @@ const ONGLETS: OngletAdmin[] = [
 export default function DashboardSys() {
   const router = useRouter();
   const { showDialog, DialogComponent } = useConfirmDialog();
-  const [onglet, setOnglet] = useState('accueil');
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [onglet, setOnglet] = useState(tab || 'accueil');
+
+  // Onglet demandé par une notification (ex. versement de commission à vérifier)
+  useEffect(() => {
+    if (tab) setOnglet(tab);
+  }, [tab]);
 
   const deconnexion = () => {
     showDialog({
@@ -49,12 +56,13 @@ export default function DashboardSys() {
     });
   };
 
-  // Les provinces s'ouvrent depuis « Plus » : l'onglet Plus reste allumé
-  const ongletActif = onglet === 'provinces' ? 'plus' : onglet;
+  // Provinces et comptes FANDRIO s'ouvrent depuis « Plus » : l'onglet Plus reste allumé
+  const sousPlus = onglet === 'provinces' || onglet === 'comptes';
+  const ongletActif = sousPlus ? 'plus' : onglet;
 
   return (
     <View style={{ flex: 1, backgroundColor: couleurs.fond }}>
-      <StatusBar barStyle={onglet === 'accueil' ? 'light-content' : 'dark-content'} backgroundColor={onglet === 'accueil' ? couleurs.ocean950 : onglet === 'provinces' ? couleurs.surface : couleurs.fond} />
+      <StatusBar barStyle={onglet === 'accueil' ? 'light-content' : 'dark-content'} backgroundColor={onglet === 'accueil' ? couleurs.ocean950 : sousPlus ? couleurs.surface : couleurs.fond} />
       <DialogComponent />
       <View style={{ flex: 1 }}>
         {onglet === 'accueil' && <AccueilSys onNavigate={setOnglet} />}
@@ -63,6 +71,7 @@ export default function DashboardSys() {
         {onglet === 'commissions' && <CommissionsSys />}
         {onglet === 'plus' && <PlusSys onOuvrir={setOnglet} onDeconnexion={deconnexion} />}
         {onglet === 'provinces' && <ProvincesSys onRetour={() => setOnglet('plus')} />}
+        {onglet === 'comptes' && <ComptesFandrioSys onRetour={() => setOnglet('plus')} />}
       </View>
       <BarreOngletsAdmin onglets={ONGLETS} actif={ongletActif} onPress={setOnglet} />
     </View>

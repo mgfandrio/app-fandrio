@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { reservationAdminService } from '@/app/services/reservations/reservationAdminService';
 import { Bouton, ChampSaisie, FeuilleModale, Texte } from '@/app/components/ui';
+import { useConfirmDialog } from '@/app/components/common/ConfirmDialog';
 import { couleurs, formatAriary } from '@/app/theme/ocean';
 import { dateCourte, dateVoyage } from '@/app/utils/voyageStatut';
 
@@ -22,6 +23,9 @@ function issueDu(resultat: any, embarque: boolean, restants: number): Issue {
     const suite = restants > 0 ? `${restants} voyageur${restants > 1 ? 's' : ''} pas encore à bord : rescannez le billet à son arrivée.` : 'Bon voyage !';
     return { titre: 'Embarquement confirmé', sousTitre: suite, ton: 'ok' };
   }
+  if (v === 'a_verifier') return { titre: 'Paiement à vérifier', sousTitre: 'Comparez la référence avec le SMS reçu sur le téléphone de la compagnie.', ton: 'alerte' };
+  if (v === 'valide' && !d?.reservation?.tous_embarques && Number(d?.reservation?.reste_a_payer) > 0)
+    return { titre: 'Reste à payer', sousTitre: 'Encaissez le reste avant de faire monter le voyageur.', ton: 'alerte' };
   if (v === 'valide' && d?.reservation?.tous_embarques) return { titre: 'Billet déjà utilisé', sousTitre: 'Tous les voyageurs de ce billet sont déjà embarqués.', ton: 'alerte' };
   if (v === 'valide' && (d?.voyageurs || []).some((x: any) => x.embarque)) return { titre: 'Billet valide', sousTitre: 'Une partie des voyageurs est déjà à bord.', ton: 'ok' };
   if (v === 'valide') return { titre: 'Billet valide', sousTitre: "Prêt pour l'embarquement", ton: 'ok' };
@@ -76,6 +80,7 @@ function Coin({ position }: { position: 'hg' | 'hd' | 'bg' | 'bd' }) {
 export default function ScannerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { showDialog, DialogComponent } = useConfirmDialog();
   const [permission, requestPermission] = useCameraPermissions();
   const [lampe, setLampe] = useState(false);
   const [verification, setVerification] = useState(false);
@@ -137,6 +142,69 @@ export default function ScannerScreen() {
     verrou.current = false;
   };
 
+  /** Revérifie le même billet (après confirmation du paiement). */
+  const reverifier = (numeroBillet: string) => {
+    verrou.current = false;
+    setResultat(null);
+    verifier({ numero: numeroBillet });
+  };
+
+  const message = (title: string, msg: string, type: 'success' | 'danger' | 'warning' = 'danger') =>
+    showDialog({ title, message: msg, type, confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+
+  /** Billet en « paiement à vérifier » : l'agent a vu le SMS, il confirme sur place. */
+  const confirmerPaiement = () => {
+    const p = resultat?.data;
+    if (!p?.res_id) return;
+    showDialog({
+      title: 'Confirmer ce paiement ?',
+      message: `Vous avez bien reçu ${formatAriary(Number(p.montant_attendu) || 0)} Ar${p.operateur ? ` par ${p.operateur}` : ''} avec la référence ${p.reference || '—'} ?`,
+      type: 'success',
+      confirmText: 'Oui, j’ai reçu l’argent',
+      cancelText: 'Pas encore',
+      onConfirm: async () => {
+        setEnvoi(true);
+        try {
+          const r = await reservationAdminService.confirmerPaiement(p.res_id);
+          if (r?.statut) reverifier(p.res_numero);
+          else message('Confirmation impossible', r?.message || 'Réessayez dans un instant.');
+        } finally {
+          setEnvoi(false);
+        }
+      },
+      onCancel: () => {},
+    });
+  };
+
+  /** Billet payé à moitié : l'agent a encaissé le reste au guichet. */
+  const marquerPaye = () => {
+    const res = resultat?.data?.reservation;
+    if (!res?.res_id) return;
+    const reste = Number(res.reste_a_payer) || 0;
+    showDialog({
+      title: 'Reste encaissé ?',
+      message: `Vous avez bien reçu ${formatAriary(reste)} Ar du voyageur ? Le billet sera entièrement payé.`,
+      type: 'warning',
+      confirmText: 'Oui, c’est payé',
+      cancelText: 'Pas encore',
+      onConfirm: async () => {
+        setEnvoi(true);
+        try {
+          const r = await reservationAdminService.reglerReste(res.res_id);
+          if (r?.statut) {
+            setResultat((x: any) => ({
+              ...x,
+              data: { ...x.data, reservation: { ...x.data.reservation, reste_a_payer: 0, deja_paye: Number(x.data.reservation.montant_total) || x.data.reservation.deja_paye } },
+            }));
+          } else message('Paiement non enregistré', r?.message || 'Réessayez dans un instant.');
+        } finally {
+          setEnvoi(false);
+        }
+      },
+      onCancel: () => {},
+    });
+  };
+
   const basculer = (id: number) => setPresents((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   const embarquer = async () => {
@@ -152,6 +220,9 @@ export default function ScannerScreen() {
           ...p,
           data: { ...p.data, voyageurs: (p.data.voyageurs || []).map((v: any) => (presents.includes(Number(v.id)) ? { ...v, embarque: true } : v)) },
         }));
+      } else if (r?.code === 'reste_a_payer') {
+        // Le reste n'a pas encore été encaissé : on garde le billet affiché
+        message('Reste à payer', r.message || 'Encaissez le reste puis touchez « Marquer comme payé ».', 'warning');
       } else {
         setResultat({ statut: false, validation: 'erreur', message: r?.message || 'Embarquement impossible.' });
       }
@@ -183,6 +254,8 @@ export default function ScannerScreen() {
   const d = resultat?.data;
   const issue = resultat ? issueDu(resultat, embarque, restants) : null;
   const ton = issue ? TONS[issue.ton] : null;
+  const aVerifier = resultat?.validation === 'a_verifier';
+  const reste = Number(d?.reservation?.reste_a_payer) || 0;
   const peutEmbarquer = resultat?.validation === 'valide' && !d?.reservation?.tous_embarques && !embarque;
   const voyageurs: any[] = d?.voyageurs || [];
   const aEmbarquer = presents.length;
@@ -191,6 +264,7 @@ export default function ScannerScreen() {
     <View style={{ flex: 1, backgroundColor: FOND }}>
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="light-content" backgroundColor={FOND} />
+      <DialogComponent />
 
       {!resultat ? (
         <>
@@ -278,14 +352,43 @@ export default function ScannerScreen() {
                   <Texte accessibilityRole="header" graisse="tresGras" taille={21} couleur={ton!.texte}>{issue!.titre}</Texte>
                   <Texte graisse="moyen" taille={13.5} couleur={couleurs.gris}>{issue!.sousTitre}</Texte>
                 </View>
-                {!!d?.reservation?.res_numero && (
+                {!!(d?.reservation?.res_numero || (aVerifier && d?.res_numero)) && (
                   <View style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: couleurs.ocean50 }}>
-                    <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{d.reservation.res_numero}</Texte>
+                    <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{d?.reservation?.res_numero || d?.res_numero}</Texte>
                   </View>
                 )}
               </View>
 
-              {!!d && (
+              {aVerifier && !!d && (
+                <View style={{ gap: 12 }}>
+                  <View style={{ alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: couleurs.ocean50, gap: 2 }}>
+                    <Texte variante="etiquette">Référence {d.operateur ? `· ${d.operateur}` : ''}</Texte>
+                    <Texte graisse="tresGras" taille={28} couleur={couleurs.ocean950} centre selectable style={{ letterSpacing: 1 }}>{d.reference || '—'}</Texte>
+                    <Texte variante="montant" taille={18}>{formatAriary(Number(d.montant_attendu) || 0)} Ar attendus</Texte>
+                  </View>
+                  <Bouton titre="Confirmer le paiement" variante="succes" icone="checkmark-circle-outline" onPress={confirmerPaiement} chargement={envoi} />
+                  <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris} centre>
+                    Pas de SMS avec cette référence ? Ne confirmez pas : refusez-le depuis « Paiements à vérifier ».
+                  </Texte>
+                </View>
+              )}
+
+              {peutEmbarquer && reste > 0 && (
+                <View style={{ gap: 10, padding: 14, borderRadius: 16, backgroundColor: couleurs.danger }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <Ionicons name="cash-outline" size={24} color={couleurs.surface} />
+                    <View style={{ flex: 1 }}>
+                      <Texte graisse="tresGras" taille={18} couleur={couleurs.surface}>Reste à payer : {formatAriary(reste)} Ar</Texte>
+                      <Texte graisse="moyen" taille={12.5} couleur={couleurs.surface}>
+                        Déjà payé {formatAriary(Number(d?.reservation?.deja_paye) || 0)} Ar sur {formatAriary(Number(d?.reservation?.montant_total) || 0)} Ar. Encaissez le reste avant l’embarquement.
+                      </Texte>
+                    </View>
+                  </View>
+                  <Bouton titre="Marquer comme payé" variante="secondaire" icone="checkmark-circle-outline" onPress={marquerPaye} chargement={envoi} />
+                </View>
+              )}
+
+              {!!d && !aVerifier && (
                 <View style={{ gap: 9, padding: 14, borderRadius: 16, backgroundColor: couleurs.fond }}>
                   <Ligne libelle="Voyage" valeur={d.voyage?.trajet} />
                   <Ligne libelle="Départ" valeur={[dateCourte(dateVoyage(d.voyage?.date)), String(d.voyage?.heure || '').slice(0, 5)].filter(Boolean).join(' · ')} />
@@ -339,9 +442,9 @@ export default function ScannerScreen() {
               )}
 
               {peutEmbarquer && (
-                <Bouton titre={`Confirmer l'embarquement${aEmbarquer ? ` (${aEmbarquer})` : ''}`} variante="succes" icone="checkmark-done" onPress={embarquer} chargement={envoi} desactive={aEmbarquer === 0} style={{ marginTop: 4 }} />
+                <Bouton titre={`Confirmer l'embarquement${aEmbarquer ? ` (${aEmbarquer})` : ''}`} variante="succes" icone="checkmark-done" onPress={embarquer} chargement={envoi && reste === 0} desactive={aEmbarquer === 0 || reste > 0} style={{ marginTop: 4 }} />
               )}
-              <Bouton titre="Scanner un autre billet" variante={peutEmbarquer ? 'lien' : 'principal'} icone={peutEmbarquer ? undefined : 'scan-outline'} onPress={recommencer} />
+              <Bouton titre="Scanner un autre billet" variante={peutEmbarquer || aVerifier ? 'lien' : 'principal'} icone={peutEmbarquer || aVerifier ? undefined : 'scan-outline'} onPress={recommencer} />
             </ScrollView>
           </View>
         </>

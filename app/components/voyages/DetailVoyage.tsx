@@ -218,6 +218,35 @@ function DetailVoyageContenu({ visible, voyageId, apercu, onClose, onModifier, o
       </View>
     );
 
+  /** Billet payé à moitié : l'agent a encaissé le reste au guichet. */
+  const marquerPaye = (resId: number, numero: string, reste: number) => {
+    showDialog({
+      title: 'Reste encaissé ?',
+      message: `Billet ${numero} : vous avez bien reçu ${formatAriary(reste)} Ar ? Le billet sera entièrement payé.`,
+      type: 'warning',
+      confirmText: 'Oui, c’est payé',
+      cancelText: 'Pas encore',
+      onConfirm: async () => {
+        setOccupe(true);
+        try {
+          const r = await reservationAdminService.reglerReste(resId);
+          if (r?.statut) await tout();
+          else message('Paiement non enregistré', r?.message || 'Réessayez dans un instant.');
+        } finally {
+          setOccupe(false);
+        }
+      },
+      onCancel: () => {},
+    });
+  };
+
+  // Restes à payer : un montant par billet (pas par voyageur)
+  const restesParBillet = new Map<number, number>();
+  voyageurs.forEach((p) => {
+    if (Number(p.reste_a_payer) > 0) restesParBillet.set(Number(p.reservation_id), Number(p.reste_a_payer));
+  });
+  const totalReste = Array.from(restesParBillet.values()).reduce((a, b) => a + b, 0);
+
   const renderVoyageurs = () =>
     voyageurs.length === 0 ? (
       <Carte style={{ alignItems: 'center', gap: 8, paddingVertical: 24 }}>
@@ -225,9 +254,22 @@ function DetailVoyageContenu({ visible, voyageId, apercu, onClose, onModifier, o
         <Texte variante="legende" centre>Aucun voyageur pour le moment.</Texte>
       </Carte>
     ) : (
+      <View style={{ gap: 10 }}>
+      {totalReste > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: couleurs.dangerFond, borderWidth: 1, borderColor: couleurs.dangerBord }}>
+          <Ionicons name="cash-outline" size={20} color={couleurs.danger} />
+          <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ flex: 1, lineHeight: 18 }}>
+            {restesParBillet.size} billet{restesParBillet.size > 1 ? 's' : ''} payé{restesParBillet.size > 1 ? 's' : ''} à moitié : {formatAriary(totalReste)} Ar à encaisser avant l’embarquement.
+          </Texte>
+        </View>
+      )}
       <Carte padding={0}>
-        {voyageurs.map((p, i) => (
-          <View key={`${p.reservation_id}-${p.voyageur_id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, paddingHorizontal: 14, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: couleurs.separateur }}>
+        {voyageurs.map((p, i) => {
+          const reste = Number(p.reste_a_payer) || 0;
+          const premierDuBillet = voyageurs.findIndex((x) => x.reservation_id === p.reservation_id) === i;
+          return (
+          <View key={`${p.reservation_id}-${p.voyageur_id}`} style={{ gap: 8, padding: 12, paddingHorizontal: 14, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: couleurs.separateur }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: couleurs.ocean800, alignItems: 'center', justifyContent: 'center' }}>
               <Texte graisse="tresGras" taille={14} couleur="#FFFFFF">{p.siege}</Texte>
             </View>
@@ -238,10 +280,23 @@ function DetailVoyageContenu({ visible, voyageId, apercu, onClose, onModifier, o
               </Texte>
             </View>
             {p.embarque && <Ionicons name="checkmark-circle" size={20} color={couleurs.succesVif} accessibilityLabel="À bord" />}
-            {!!p.phone && <BoutonIcone icone="call-outline" libelle={`Appeler ${p.prenom}`} onPress={() => Linking.openURL(`tel:${p.phone}`)} />}
+            {!!p.phone && <BoutonIcone icone="call-outline" libelle={`Appeler ${p.prenom || p.nom}`} onPress={() => Linking.openURL(`tel:${p.phone}`)} />}
           </View>
-        ))}
+          {reste > 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, paddingHorizontal: 10, borderRadius: 10, backgroundColor: couleurs.dangerFond }}>
+              <Texte graisse="tresGras" taille={12.5} couleur={couleurs.danger} style={{ flex: 1 }}>
+                Reste à payer : {formatAriary(reste)} Ar{premierDuBillet ? '' : ' (même billet)'}
+              </Texte>
+              {premierDuBillet && (
+                <Bouton titre="Marquer comme payé" variante="danger" compact desactive={occupe} onPress={() => marquerPaye(Number(p.reservation_id), p.reservation_numero, reste)} />
+              )}
+            </View>
+          )}
+          </View>
+          );
+        })}
       </Carte>
+      </View>
     );
 
   const renderBillets = () =>

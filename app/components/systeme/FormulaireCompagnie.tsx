@@ -8,7 +8,6 @@ import { Skeleton } from '../common/Skeleton';
 import { Bouton, BoutonIcone, ChampSaisie, Etapes, ModalPleinEcran, Puce, Segmente, Texte } from '../ui';
 import { couleurs } from '../../theme/ocean';
 import { ChampChoix, FeuilleChoix } from '../voyages/FeuilleChoix';
-import { LigneInterrupteur } from '../flotte/communs';
 import { donnees } from './outils';
 
 import { saisirTelephone } from '../../utils/telephone';
@@ -29,11 +28,7 @@ const VIDE = {
   comp_nif: '',
   comp_stat: '',
   comp_localisation: '',
-  comm_mode_versement: 'manuel' as 'manuel' | 'automatique',
   comm_seuil_voyages: '5',
-  papi_actif: false,
-  papi_api_key: '',
-  papi_webhook_secret: '',
   admin_prenom: '',
   admin_nom: '',
   admin_email: '',
@@ -51,11 +46,10 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
   const [envoi, setEnvoi] = useState(false);
   const [provinces, setProvinces] = useState<any[]>([]);
   const [desservies, setDesservies] = useState<number[]>([]);
-  const [papiConfigure, setPapiConfigure] = useState(false);
   const [modes, setModes] = useState<any[]>([]);
   const [f, setF] = useState({ ...VIDE });
   const [feuilleSiege, setFeuilleSiege] = useState(false);
-  // Compagnies partenaires (création) : au moins une, s'il existe déjà d'autres compagnies
+  // Compagnies partenaires (création) : facultatives mais recommandées
   const [compagnies, setCompagnies] = useState<any[]>([]);
   const [partenaires, setPartenaires] = useState<number[]>([]);
   const [feuillePartenaires, setFeuillePartenaires] = useState(false);
@@ -89,12 +83,9 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
           comp_nif: c.nif || '',
           comp_stat: c.stat || '',
           comp_localisation: c.localisation?.id ? String(c.localisation.id) : '',
-          comm_mode_versement: c.mode_versement === 'automatique' ? 'automatique' : 'manuel',
           comm_seuil_voyages: String(c.seuil_voyages || 5),
-          papi_actif: !!c.papi_actif,
         });
         setDesservies((c.provinces_desservies || []).map((x: any) => Number(x.id)));
-        setPapiConfigure(!!c.papi_configure);
         setModes((c.modes_paiement_acceptes || []).map((m: any) => ({ id: m.id, numero: m.numero || '', titulaire: m.titulaire || '' })));
       } else if (compagnieId) {
         message('Compagnie introuvable', 'Impossible de charger cette compagnie.', 'danger', onClose);
@@ -117,8 +108,6 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
     if (n === 1) {
       if (!f.comp_localisation) return 'Choisissez la province du siège.';
       if (!f.comp_nif.trim() || !f.comp_stat.trim()) return 'Indiquez le NIF et le numéro STAT.';
-      if (f.papi_actif && !papiConfigure && !f.papi_api_key.trim()) return 'Saisissez la clé API PAPI pour activer le paiement en ligne.';
-      if (!edition && compagnies.length > 0 && partenaires.length === 0) return 'Choisissez au moins une compagnie partenaire.';
     }
     if (n === 2) {
       if (!f.admin_prenom.trim() || !f.admin_nom.trim()) return 'Indiquez le prénom et le nom de l’administrateur.';
@@ -132,6 +121,18 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
   const suivant = () => {
     const e = verifier(etape);
     if (e) return message('Formulaire incomplet', e, 'warning');
+    // Partenaires facultatifs : on le rappelle une fois avant de continuer
+    if (etape === 1 && !edition && compagnies.length > 0 && partenaires.length === 0) {
+      return showDialog({
+        title: 'Continuer sans partenaire ?',
+        message: 'Nous vous conseillons de choisir au moins une compagnie partenaire : elle accueille les voitures à destination. L’administrateur pourra aussi en ajouter plus tard.',
+        type: 'warning',
+        confirmText: 'Continuer sans',
+        cancelText: 'Choisir des partenaires',
+        onConfirm: () => setEtape(etape + 1),
+        onCancel: () => setFeuillePartenaires(true),
+      });
+    }
     if (etape < etapes.length - 1) setEtape(etape + 1);
     else enregistrer();
   };
@@ -147,11 +148,7 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
       comp_stat: f.comp_stat.trim(),
       comp_localisation: Number(f.comp_localisation),
       provinces_desservies: desservies,
-      comm_mode_versement: f.comm_mode_versement,
       comm_seuil_voyages: Number(f.comm_seuil_voyages),
-      papi_actif: f.papi_actif,
-      ...(f.papi_api_key.trim() ? { papi_api_key: f.papi_api_key.trim() } : {}),
-      ...(f.papi_webhook_secret.trim() ? { papi_webhook_secret: f.papi_webhook_secret.trim() } : {}),
     };
     setEnvoi(true);
     try {
@@ -255,44 +252,10 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
                     />
                     <Texte graisse="moyen" taille={11.5} couleur={couleurs.gris}>Au plus tard 30 jours après le premier voyage de la tranche.</Texte>
                   </View>
-                  <View style={{ gap: 6 }}>
-                    <Texte graisse="gras" taille={12.5} couleur={couleurs.encreDouce}>Mode de versement</Texte>
-                    <Segmente<'manuel' | 'automatique'>
-                      libelleAccessible="Mode de versement de la commission"
-                      valeur={f.comm_mode_versement}
-                      onChange={(v) => maj({ comm_mode_versement: v })}
-                      options={[
-                        { valeur: 'manuel', libelle: 'Manuel' },
-                        { valeur: 'automatique', libelle: 'Automatique' },
-                      ]}
-                    />
-                    <Texte graisse="moyen" taille={11.5} couleur={couleurs.gris}>
-                      {f.comm_mode_versement === 'automatique' ? 'Le lien de paiement est envoyé dès que la tranche est atteinte.' : 'La compagnie touche « Verser la commission » dans son portefeuille.'}
-                    </Texte>
-                  </View>
-                  <LigneInterrupteur
-                    titre="Paiement en ligne"
-                    detail={papiConfigure ? 'Clé PAPI déjà configurée' : 'Les clients paient via PAPI'}
-                    valeur={f.papi_actif}
-                    onChange={(v) => maj({ papi_actif: v })}
-                  />
-                  {f.papi_actif && (
-                    <>
-                      <ChampSaisie
-                        libelle="Clé API PAPI"
-                        value={f.papi_api_key}
-                        onChangeText={(t) => maj({ papi_api_key: t })}
-                        autoCapitalize="none"
-                        motDePasse
-                        aide={papiConfigure ? 'Laissez vide pour garder la clé actuelle.' : undefined}
-                      />
-                      <ChampSaisie libelle="Secret du webhook" value={f.papi_webhook_secret} onChangeText={(t) => maj({ papi_webhook_secret: t })} autoCapitalize="none" motDePasse />
-                    </>
-                  )}
                   {!edition && compagnies.length > 0 && (
                     <View style={{ gap: 6 }}>
                       <ChampChoix
-                        libelle="Compagnies partenaires (au moins une)"
+                        libelle="Compagnies partenaires (recommandé)"
                         icone="people-outline"
                         titre={partenaires.length ? `${partenaires.length} compagnie${partenaires.length > 1 ? 's' : ''} choisie${partenaires.length > 1 ? 's' : ''}` : undefined}
                         detail={`Recherche par nom ou par province parmi ${compagnies.length} compagnie${compagnies.length > 1 ? 's' : ''}`}
@@ -316,7 +279,7 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
                         </View>
                       )}
                       <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>
-                        Elles accueillent les voitures de cette compagnie à destination : au départ, elles reçoivent le véhicule, le chauffeur et la liste des voyageurs, puis confirment l’arrivée. L’administrateur pourra en ajouter ou en retirer.
+                        Elles accueillent les voitures de cette compagnie à destination : au départ, elles reçoivent le véhicule, le chauffeur et la liste des voyageurs, puis confirment l’arrivée. Facultatif mais conseillé. L’administrateur pourra en ajouter ou en retirer.
                       </Texte>
                     </View>
                   )}

@@ -38,6 +38,9 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
   const [statut, setStatut] = useState(1);
   const [proprietaire, setProprietaire] = useState<'1' | '2'>('1');
   const [taux, setTaux] = useState('');
+  // Part de la compagnie sur une voiture de particulier : 1 pourcentage par place, 2 montant fixe par voyage
+  const [modePart, setModePart] = useState<'1' | '2'>('1');
+  const [montantFixe, setMontantFixe] = useState('');
 
   const message = (title: string, msg: string, type: 'success' | 'danger' | 'warning' = 'danger', ensuite?: () => void) =>
     showDialog({ title, message: msg, type, confirmText: 'OK', onConfirm: () => ensuite?.(), onCancel: () => ensuite?.() });
@@ -53,6 +56,8 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
     setStatut(1);
     setProprietaire('1');
     setTaux('');
+    setModePart('1');
+    setMontantFixe('');
     (async () => {
       setChargement(true);
       try {
@@ -74,6 +79,8 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
           setStatut(Number(v.voit_statut ?? 1));
           setProprietaire(Number(v.voit_proprietaire) === 2 ? '2' : '1');
           setTaux(v.voit_taux_compagnie != null ? String(v.voit_taux_compagnie).replace('.', ',') : '');
+          setModePart(Number(v.voit_mode_part) === 2 ? '2' : '1');
+          setMontantFixe(v.voit_montant_compagnie != null ? String(Math.round(Number(v.voit_montant_compagnie))) : '');
         } else if (voitureId) {
           message('Véhicule introuvable', 'Impossible de charger ce véhicule.', 'danger', onClose);
         }
@@ -91,8 +98,12 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
     if (!marque.trim() || !modele.trim() || !matricule.trim()) return message('Formulaire incomplet', 'Indiquez la marque, le modèle et l’immatriculation.', 'warning');
     if (!chauffId) return message('Formulaire incomplet', 'Choisissez le chauffeur attitré du véhicule.', 'warning');
     const tauxNombre = Number(taux.replace(',', '.'));
-    if (proprietaire === '2' && (taux.trim() === '' || Number.isNaN(tauxNombre) || tauxNombre < 0 || tauxNombre > 100)) {
-      return message('Pourcentage manquant', 'Indiquez le pourcentage pris par la compagnie (entre 0 et 100).', 'warning');
+    if (proprietaire === '2' && modePart === '1' && (taux.trim() === '' || Number.isNaN(tauxNombre) || tauxNombre < 0 || tauxNombre > 100)) {
+      return message('Pourcentage manquant', 'Indiquez le pourcentage pris par la compagnie sur chaque place vendue (entre 0 et 100).', 'warning');
+    }
+    const montantNombre = Number(montantFixe.replace(/\s/g, ''));
+    if (proprietaire === '2' && modePart === '2' && (montantFixe.trim() === '' || Number.isNaN(montantNombre) || montantNombre < 0)) {
+      return message('Montant manquant', 'Indiquez le montant fixe pris par la compagnie à chaque voyage (en Ariary).', 'warning');
     }
     const comp_id = await compagnieIdCourante();
     if (!comp_id) return message('Compte incomplet', 'Votre compte n’est rattaché à aucune compagnie.');
@@ -106,7 +117,9 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
       chauff_id: Number(chauffId),
       comp_id,
       voit_proprietaire: Number(proprietaire),
-      voit_taux_compagnie: proprietaire === '2' ? tauxNombre : null,
+      voit_mode_part: proprietaire === '2' ? Number(modePart) : 1,
+      voit_taux_compagnie: proprietaire === '2' && modePart === '1' ? tauxNombre : null,
+      voit_montant_compagnie: proprietaire === '2' && modePart === '2' ? montantNombre : null,
     };
     setEnvoi(true);
     try {
@@ -172,16 +185,40 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
         <Libelle>À qui appartient cette voiture ?</Libelle>
         <Choix libelle="Propriétaire" plein options={[{ valeur: '1', libelle: 'À la compagnie' }, { valeur: '2', libelle: 'À un particulier' }]} valeur={proprietaire} onChange={setProprietaire} />
         <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>
-          {proprietaire === '1' ? 'Toute la recette revient à la compagnie. Pas de versement.' : 'La compagnie prend un pourcentage sur chaque siège vendu ; le reste revient au chauffeur (« Versements »).'}
+          {proprietaire === '1' ? 'Toute la recette revient à la compagnie. Pas de versement.' : 'La compagnie prend sa part ; le reste revient à la voiture et au chauffeur (« Versements »).'}
         </Texte>
       </View>
       {proprietaire === '2' && (
         <View style={{ gap: 6 }}>
-          <ChampSaisie libelle="Pourcentage pris par la compagnie (%)" value={taux} onChangeText={(t) => setTaux(t.replace(/[^\d.,]/g, '').slice(0, 5))} placeholder="Ex. : 10" keyboardType="decimal-pad" aide={edition ? 'Un nouveau pourcentage s’applique aux voyages pas encore partis.' : 'Calculé après la commission FANDRIO de 5 % sur les ventes en ligne.'} />
-          {taux.trim() !== '' && !Number.isNaN(Number(taux.replace(',', '.'))) && (
-            <Texte graisse="moyen" taille={12} couleur={couleurs.encreDouce}>
-              Exemple, siège à 25 000 Ar vendu au guichet : compagnie {Math.round((25000 * Number(taux.replace(',', '.'))) / 100).toLocaleString('fr-FR')} Ar, chauffeur {(25000 - Math.round((25000 * Number(taux.replace(',', '.'))) / 100)).toLocaleString('fr-FR')} Ar.
-            </Texte>
+          <Libelle>La compagnie prend :</Libelle>
+          <Choix
+            libelle="Part de la compagnie"
+            plein
+            options={[
+              { valeur: '1', libelle: 'Un % par place vendue' },
+              { valeur: '2', libelle: 'Un montant fixe par voyage' },
+            ]}
+            valeur={modePart}
+            onChange={setModePart}
+          />
+          {modePart === '1' ? (
+            <>
+              <ChampSaisie libelle="Pourcentage pris sur chaque place vendue (%)" value={taux} onChangeText={(t) => setTaux(t.replace(/[^\d.,]/g, '').slice(0, 5))} placeholder="Ex. : 10" keyboardType="decimal-pad" aide={edition ? 'Un nouveau pourcentage s’applique aux voyages pas encore partis.' : 'Calculé après la commission FANDRIO de 5 % sur les ventes en ligne.'} />
+              {taux.trim() !== '' && !Number.isNaN(Number(taux.replace(',', '.'))) && (
+                <Texte graisse="moyen" taille={12} couleur={couleurs.encreDouce}>
+                  Exemple, siège à 25 000 Ar vendu au guichet : compagnie {Math.round((25000 * Number(taux.replace(',', '.'))) / 100).toLocaleString('fr-FR')} Ar, chauffeur {(25000 - Math.round((25000 * Number(taux.replace(',', '.'))) / 100)).toLocaleString('fr-FR')} Ar.
+                </Texte>
+              )}
+            </>
+          ) : (
+            <>
+              <ChampSaisie libelle="Montant fixe pris à chaque voyage" suffixe="Ar" value={montantFixe} onChangeText={(t) => setMontantFixe(t.replace(/[^\d]/g, '').slice(0, 9))} placeholder="Ex. : 50000" keyboardType="number-pad" aide={edition ? 'Un nouveau montant s’applique aux voyages pas encore partis.' : 'Même montant quel que soit le nombre de places vendues.'} />
+              {montantFixe.trim() !== '' && (
+                <Texte graisse="moyen" taille={12} couleur={couleurs.encreDouce}>
+                  Exemple, voyage avec 300 000 Ar de places vendues : compagnie {Number(montantFixe).toLocaleString('fr-FR')} Ar, voiture et chauffeur {Math.max(0, 300000 - Number(montantFixe)).toLocaleString('fr-FR')} Ar.
+                </Texte>
+              )}
+            </>
           )}
         </View>
       )}

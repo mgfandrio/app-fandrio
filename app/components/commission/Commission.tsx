@@ -55,9 +55,8 @@ export function ProgressionTranche({ tranche, pourCompagnie }: { tranche?: Tranc
 type Nom = React.ComponentProps<typeof Ionicons>['name'];
 const ACTIONS: Record<string, { icone: Nom; couleur: string; fond: string }> = {
   tranche_creee: { icone: 'wallet-outline', couleur: couleurs.alerte, fond: couleurs.alerteFond },
-  lien_envoye: { icone: 'card-outline', couleur: couleurs.ocean800, fond: couleurs.ocean50 },
-  versement_lance: { icone: 'card-outline', couleur: couleurs.ocean800, fond: couleurs.ocean50 },
-  versement_recu: { icone: 'checkmark-circle', couleur: couleurs.succes, fond: couleurs.succesFond },
+  versement_declare: { icone: 'paper-plane-outline', couleur: couleurs.ocean800, fond: couleurs.ocean50 },
+  versement_refuse: { icone: 'close-circle', couleur: couleurs.danger, fond: couleurs.dangerFond },
   versement_confirme: { icone: 'checkmark-circle', couleur: couleurs.succes, fond: couleurs.succesFond },
   rappel: { icone: 'notifications-outline', couleur: couleurs.alerte, fond: couleurs.alerteFond },
   relance: { icone: 'notifications-outline', couleur: couleurs.alerte, fond: couleurs.alerteFond },

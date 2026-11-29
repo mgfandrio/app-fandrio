@@ -28,7 +28,7 @@ function Ligne({ icone, titre, detail, onPress, premiere }: { icone: NomIcone; t
 }
 
 /** Onglet « Plus » de l'admin système : provinces, collectes, profil, déconnexion. */
-export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'provinces' | 'commissions') => void; onDeconnexion: () => void }) {
+export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'provinces' | 'commissions' | 'comptes') => void; onDeconnexion: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [user, setUser] = useState<any>(null);
@@ -66,6 +66,7 @@ export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'prov
       <Carte padding={0}>
         <Ligne premiere icone="map-outline" titre="Provinces" detail={nbProvinces != null ? `${nbProvinces} province${nbProvinces > 1 ? 's' : ''}` : 'Trajets et recherche'} onPress={() => onOuvrir('provinces')} />
         <Ligne icone="calendar-outline" titre="Collectes de commission" detail="Échéances, retards, confirmations" onPress={() => onOuvrir('commissions')} />
+        <Ligne icone="wallet-outline" titre="Comptes FANDRIO" detail="Numéros où les compagnies versent la commission" onPress={() => onOuvrir('comptes')} />
       </Carte>
 
       <Texte variante="etiquette" style={{ marginLeft: 4 }}>Mon compte</Texte>

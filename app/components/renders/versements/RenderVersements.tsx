@@ -22,6 +22,9 @@ const ETATS: Record<string, { libelle: string; fond: string; texte: string; bord
 
 const dateFr = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 const pourcent = (n: number) => `${String(n).replace('.', ',')} %`;
+/** Part de la compagnie : « 10 % » (mode 1, par place vendue) ou « 50 000 Ar fixe » (mode 2, par voyage). */
+const partCompagnie = (v: any) =>
+  Number(v?.mode_part) === 2 ? `${formatAriary(Number(v?.montant_fixe_compagnie) || 0)} Ar fixe` : v?.taux_compagnie != null ? pourcent(v.taux_compagnie) : '—';
 
 function raisonInactif(v: any): string {
   if (v.etat === 'en_vente') return 'Disponible au départ, dès 50 %';
@@ -225,7 +228,7 @@ export const RenderVersements = ({ onMenu }: { onMenu?: () => void }) => {
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                   <View>
                     <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>Part du chauffeur</Texte>
-                    <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>compagnie {pourcent(v.taux_compagnie)} · {formatAriary(v.part_compagnie)} Ar</Texte>
+                    <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>compagnie {Number(v.mode_part) === 2 ? 'montant fixe' : partCompagnie(v)} · {formatAriary(v.part_compagnie)} Ar</Texte>
                   </View>
                   <Texte variante="montant" taille={18}>{formatAriary(v.part_chauffeur)} Ar</Texte>
                 </View>
@@ -249,13 +252,13 @@ export const RenderVersements = ({ onMenu }: { onMenu?: () => void }) => {
                 <Texte graisse="tresGras" taille={14.5}>{detail.chauffeur?.nom || 'Sans chauffeur'}</Texte>
                 <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris}>{[detail.chauffeur?.telephone, `voiture ${detail.voiture?.matricule}`].filter(Boolean).join(' · ')}</Texte>
               </View>
-              <Texte graisse="tresGras" taille={12} couleur={couleurs.ocean800}>Compagnie {pourcent(detail.taux_compagnie)}</Texte>
+              <Texte graisse="tresGras" taille={12} couleur={couleurs.ocean800}>Compagnie {partCompagnie(detail)}</Texte>
             </Carte>
             <View>
               <Ligne libelle="Sièges vendus" valeur={`${detail.nb_sieges} sur ${detail.nb_places} · ${detail.remplissage} %`} />
               <Ligne libelle="Ventes" valeur={`${formatAriary(detail.montant_ventes)} Ar`} />
               <Ligne libelle="Commission FANDRIO (ventes en ligne)" valeur={`− ${formatAriary(detail.commission_fandrio)} Ar`} />
-              <Ligne libelle={`Part de la compagnie (${pourcent(detail.taux_compagnie)})`} valeur={`${formatAriary(detail.part_compagnie)} Ar`} />
+              <Ligne libelle={Number(detail.mode_part) === 2 ? 'Part de la compagnie (montant fixe par voyage)' : `Part de la compagnie (${partCompagnie(detail)} par place)`} valeur={`${formatAriary(detail.part_compagnie)} Ar`} />
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', backgroundColor: couleurs.ocean950, borderRadius: 16, padding: 16 }}>
               <Texte graisse="gras" taille={14} couleur="#FFFFFF">{detail.etat === 'regle' ? 'Versé au chauffeur' : 'À verser au chauffeur'}</Texte>

@@ -6,7 +6,7 @@ import { chauffeurService, voitureService } from '../../services';
 import { useConfirmDialog } from '../common/ConfirmDialog';
 import { Skeleton } from '../common/Skeleton';
 import { Bouton, BoutonIcone, Carte, dispositionGrille, dispositionMinibus, PlanSieges, Texte, ModalPleinEcran } from '../ui';
-import { couleurs } from '../../theme/ocean';
+import { couleurs, formatAriary } from '../../theme/ocean';
 import { compagnieIdCourante, libelleCategorie } from './communs';
 import { EditeurPlan } from './EditeurPlan';
 
@@ -145,6 +145,23 @@ function DetailVehiculeContenu({ visible, voitureId, onClose, onModifier, onChan
                     <Texte graisse="tresGras" taille={14} couleur={c} numberOfLines={1}>{v}</Texte>
                   </View>
                 ))}
+              </Carte>
+
+              {/* Propriétaire et part de la compagnie (voiture de particulier) */}
+              <Carte style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: couleurs.ocean50, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={Number(voiture.voit_proprietaire) === 2 ? 'person-outline' : 'business-outline'} size={19} color={couleurs.ocean800} />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Texte graisse="tresGras" taille={14}>{Number(voiture.voit_proprietaire) === 2 ? 'Voiture d’un particulier' : 'Voiture de la compagnie'}</Texte>
+                  <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris} style={{ lineHeight: 18 }}>
+                    {Number(voiture.voit_proprietaire) !== 2
+                      ? 'Toute la recette revient à la compagnie.'
+                      : Number(voiture.voit_mode_part) === 2
+                        ? `La compagnie prend ${formatAriary(Number(voiture.voit_montant_compagnie) || 0)} Ar par voyage ; le reste revient à la voiture et au chauffeur.`
+                        : `La compagnie prend ${String(voiture.voit_taux_compagnie ?? 0).replace('.', ',')} % de chaque place vendue ; le reste revient à la voiture et au chauffeur.`}
+                  </Texte>
+                </View>
               </Carte>
 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 4 }}>

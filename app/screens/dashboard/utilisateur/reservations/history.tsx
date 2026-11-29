@@ -102,9 +102,11 @@ export default function HistoryScreen() {
                     }
                     ListFooterComponent={chargementSuite ? <ActivityIndicator color={couleurs.ocean800} style={{ paddingVertical: 12 }} /> : null}
                     renderItem={({ item: res }) => {
-                        const statut = statutBillet(res.statut, res.date);
+                        const statutNum = Number(res.statut);
+                        const statut = statutBillet(statutNum, res.date);
                         const vignette = vignetteDate(res.date);
-                        const qrDispo = res.statut === 2 && statut.groupe === 'avenir';
+                        const qrDispo = statutNum === 2 && statut.groupe === 'avenir';
+                        const reste = Number(res.reste_a_payer) || 0;
                         return (
                             <Carte
                                 onPress={() => router.push({ pathname: '/screens/dashboard/utilisateur/reservations/reservationDetail', params: { id: String(res.id) } })}
@@ -124,6 +126,17 @@ export default function HistoryScreen() {
                                         <Pastille libelle={statut.libelle} tonalite={statut.tonalite} />
                                         <Texte variante="montant" taille={13.5} couleur={couleurs.ocean800}>{formatAriary(Number(res.montant) || 0)} Ar</Texte>
                                     </View>
+                                    {statutNum === 3 && (
+                                        <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>La compagnie vérifie votre paiement</Texte>
+                                    )}
+                                    {statutNum === 7 && (
+                                        <Texte graisse="gras" taille={12} couleur={couleurs.danger} numberOfLines={2}>
+                                            {res.motif_refus ? `Motif : ${res.motif_refus}. ` : ''}Si vous avez bien payé, appelez la compagnie avec votre référence.
+                                        </Texte>
+                                    )}
+                                    {reste > 0 && (statutNum === 2 || statutNum === 3) && statut.groupe === 'avenir' && (
+                                        <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>Reste à payer au guichet : {formatAriary(reste)} Ar</Texte>
+                                    )}
                                 </View>
                                 {qrDispo ? (
                                     <BoutonIcone icone="qr-code-outline" libelle={`QR code du billet ${res.numero}`} onPress={() => ouvrirQr(res.id)} />

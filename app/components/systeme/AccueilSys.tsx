@@ -53,7 +53,7 @@ function Action({ icone, ton, titre, detail, onPress, premiere }: { icone: NomIc
 export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { unreadCount } = useNotifications();
+  const { unreadCount, urgentCount } = useNotifications();
   const [prenom, setPrenom] = useState('');
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -101,14 +101,16 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
   const variation = precedent > 0 ? ((Number(mois.commission) || 0) - precedent) / precedent * 100 : null;
   const collectes: any[] = d.collectes || [];
   const payees = collectes.filter((c) => etatCollecte(c).cle === 'payee').reduce((s, c) => s + Number(c.montant_commission || 0), 0);
-  const enAttente = collectes.filter((c) => etatCollecte(c).cle !== 'payee');
+  const enAttente = collectes.filter((c) => etatCollecte(c).cle !== 'payee' && etatCollecte(c).cle !== 'verifier');
+  // Versements déclarés par les compagnies : FANDRIO doit vérifier la référence
+  const aVerifier = collectes.filter((c) => etatCollecte(c).cle === 'verifier');
   const montantAttente = enAttente.reduce((s, c) => s + Number(c.montant_commission || 0), 0);
   const ciesAttente = new Set(enAttente.map((c) => c.comp_id)).size;
   const suspendues = (d.commissionsCies || []).filter((c: any) => c.suspendu).length;
   const top: any[] = (d.dash?.top_compagnies || []).slice(0, 5);
   const maxTop = Math.max(...top.map((c) => Number(c.billets) || 0), 1);
   const part = payees + montantAttente > 0 ? payees / (payees + montantAttente) : 0;
-  const nbActions = (enAttente.length ? 1 : 0) + (suspendues ? 1 : 0);
+  const nbActions = (aVerifier.length ? 1 : 0) + (enAttente.length ? 1 : 0) + (suspendues ? 1 : 0);
 
   return (
     <ScrollView
@@ -124,7 +126,7 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
             <Texte graisse="moyen" taille={13} couleur={couleurs.texteSurMarine}>Bonjour{prenom ? `, ${prenom}` : ''}</Texte>
             <Texte graisse="tresGras" taille={20} couleur="#FFFFFF">Administration FANDRIO</Texte>
           </View>
-          <BoutonIcone icone="notifications-outline" libelle="Notifications" variante="marine" compteur={unreadCount} onPress={() => router.push('/screens/notifications/notificationsScreen')} />
+          <BoutonIcone icone="notifications-outline" libelle="Notifications" variante="marine" compteur={unreadCount} compteurUrgent={urgentCount > 0} onPress={() => router.push('/screens/notifications/notificationsScreen')} />
         </View>
         <View style={{ gap: 6 }}>
           <Texte graisse="gras" taille={12} couleur={couleurs.texteSurMarine} style={{ letterSpacing: 1, textTransform: 'uppercase' }}>Commissions · {MOIS[new Date().getMonth()]}</Texte>
@@ -175,11 +177,14 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
             <Pastille libelle={`${nbActions} action${nbActions > 1 ? 's' : ''}`} tonalite="alerte" point={false} />
           </View>
           <Carte padding={0}>
+            {aVerifier.length > 0 && (
+              <Action premiere icone="shield-checkmark-outline" ton="danger" titre="Versements à vérifier" detail={`${aVerifier.length} versement${aVerifier.length > 1 ? 's' : ''} · comparez la référence avec le SMS reçu`} onPress={() => onNavigate('commissions')} />
+            )}
             {enAttente.length > 0 && (
-              <Action premiere icone="time-outline" ton="alerte" titre="Collectes en attente" detail={`${ciesAttente} compagnie${ciesAttente > 1 ? 's' : ''} · ${formatAriary(montantAttente)} Ar`} onPress={() => onNavigate('commissions')} />
+              <Action premiere={!aVerifier.length} icone="time-outline" ton="alerte" titre="Collectes en attente" detail={`${ciesAttente} compagnie${ciesAttente > 1 ? 's' : ''} · ${formatAriary(montantAttente)} Ar`} onPress={() => onNavigate('commissions')} />
             )}
             {suspendues > 0 && (
-              <Action premiere={!enAttente.length} icone="ban-outline" ton="danger" titre="Compagnies suspendues" detail={`${suspendues} · commission impayée`} onPress={() => onNavigate('compagnies')} />
+              <Action premiere={!enAttente.length && !aVerifier.length} icone="ban-outline" ton="danger" titre="Compagnies suspendues" detail={`${suspendues} · commission impayée`} onPress={() => onNavigate('compagnies')} />
             )}
           </Carte>
         </View>

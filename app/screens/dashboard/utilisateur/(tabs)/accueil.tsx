@@ -57,7 +57,7 @@ export default function AccueilScreen() {
   const locationRef = useRef<{ lat: number; lng: number } | null>(null);
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
-  const { unreadCount } = useNotifications();
+  const { unreadCount, urgentCount } = useNotifications();
 
   // L'onglet « Recherche » ouvre la recherche détaillée sur cet écran
   useEffect(() => {
@@ -222,6 +222,7 @@ export default function AccueilScreen() {
             libelle="Notifications"
             variante="marine"
             compteur={unreadCount}
+            compteurUrgent={urgentCount > 0}
             onPress={() => router.push('/screens/notifications/notificationsScreen')}
           />
         </View>

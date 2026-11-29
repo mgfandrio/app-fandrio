@@ -44,7 +44,9 @@ export async function memoriserBillet(facture: any) {
   const id = facture?.reservation?.id;
   if (!id) return;
   const stock = await lireStock();
-  if (Number(facture.reservation.statut) === 2 && estAVenir(facture) && facture.reservation.qr_data) {
+  // Uniquement les billets confirmés (paiement vérifié par la compagnie) : jamais « en vérification »
+  const confirme = Number(facture.reservation.statut) === 2 && facture.reservation.billet_pret !== false;
+  if (confirme && estAVenir(facture) && facture.reservation.qr_data) {
     stock[String(id)] = { facture, enregistreLe: Date.now() };
   } else {
     delete stock[String(id)];
@@ -63,7 +65,7 @@ export async function billetsMemorises(): Promise<{ facture: any; enregistreLe: 
   const stock = await lireStock();
   let change = false;
   for (const [id, copie] of Object.entries(stock)) {
-    if (!estAVenir(copie.facture)) {
+    if (!estAVenir(copie.facture) || Number(copie.facture?.reservation?.statut) !== 2) {
       delete stock[id];
       change = true;
     }
@@ -109,6 +111,7 @@ export function ligneDepuisCopie(facture: any) {
     montant: facture.reservation.montant,
     statut: facture.reservation.statut,
     nb_voyageurs: facture.reservation.nb_voyageurs,
+    reste_a_payer: facture.reservation.reste_a_payer,
   };
 }
 
