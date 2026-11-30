@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 import { remboursementAdminService } from '@/app/services/remboursements/remboursementAdminService';
 import { useConfirmDialog } from '@/app/components/common/ConfirmDialog';
@@ -109,7 +110,7 @@ export const RenderRemboursements = ({ onMenu }: { onMenu?: () => void }) => {
     <View style={{ flex: 1, backgroundColor: couleurs.fond }}>
       <DialogComponent />
       <EnTete titre="Remboursements" sousTitre={stats ? (aRendre ? `${formatAriary(aRendre)} Ar à rendre` : 'Rien à rendre') : undefined} gauche="menu" onGauche={onMenu} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={24}
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 28 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={couleurs.ocean800} colors={[couleurs.ocean800]} />}
         keyboardShouldPersistTaps="handled"
@@ -200,7 +201,7 @@ export const RenderRemboursements = ({ onMenu }: { onMenu?: () => void }) => {
             </Texte>
           </View>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
     </View>
   );

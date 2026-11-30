@@ -6,14 +6,14 @@ import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StatusBar,
   TextInput,
-  View
+  View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConfirmDialog } from '../../components/common/ConfirmDialog';
 import PostLoginSplash from '../../components/PostLoginSplash';
@@ -239,7 +239,7 @@ export default function LoginScreen() {
       <DialogComponent />
       <StatusBar barStyle="light-content" backgroundColor={couleurs.ocean950} />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={{ flexGrow: 1 }}
           keyboardShouldPersistTaps="handled"

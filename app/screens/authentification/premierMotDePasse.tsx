@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, ScrollView, StatusBar, View } from 'react-native';
+import { Image, Platform, ScrollView, StatusBar, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bouton, ChampSaisie, Texte } from '../../components/ui';
 import { profilService } from '../../services/profil/profilService';
@@ -82,7 +83,7 @@ export default function PremierMotDePasse() {
   return (
     <View style={{ flex: 1, backgroundColor: couleurs.ocean950 }}>
       <StatusBar barStyle="light-content" backgroundColor={couleurs.ocean950} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
           <View style={{ alignItems: 'center', paddingTop: insets.top + 28, paddingBottom: 48, paddingHorizontal: 24, gap: 10 }}>
             <Image source={require('../../../assets/images/fandrioLogo.png')} style={{ width: 120, height: 66 }} resizeMode="contain" accessibilityIgnoresInvertColors />

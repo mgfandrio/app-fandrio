@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Switch, View } from 'react-native';
+import { Platform, ScrollView, Switch, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import compagnieService from '../../../services/compagnies/compagnieService';
 import { couleurs } from '../../../theme/ocean';
@@ -101,7 +102,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
           {[1, 2, 3].map((i) => <Skeleton key={i} height={130} borderRadius={16} />)}
         </View>
       ) : (
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <View
               style={{

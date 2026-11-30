@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StatusBar, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import compagnieService from '../../services/compagnies/compagnieService';
 import provinceService from '../../services/provinces/provinceService';
@@ -196,7 +197,7 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
             {[1, 2, 3, 4].map((i) => <Skeleton key={i} height={52} borderRadius={14} />)}
           </View>
         ) : (
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
             <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {etape === 0 && (
                 <>

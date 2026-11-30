@@ -11,7 +11,7 @@ import DestinationSearchModal from '@/app/components/modals/recherche/Destinatio
 import { useNotifications } from '@/app/hooks/useNotifications';
 import { useUser } from '@/app/hooks/useUser';
 import { Bouton, BoutonIcone, Carte, Pastille, Texte } from '@/app/components/ui';
-import { couleurs, formatAriary } from '@/app/theme/ocean';
+import { couleurs, formatAriary, ombres, rayons } from '@/app/theme/ocean';
 import { ChoixDepart, heureCourte, iconeCreneau } from '@/app/components/voyages/ChoixDepart';
 import type { Depart } from '@/app/components/voyages/ChoixDepart';
 
@@ -31,10 +31,44 @@ function nomProvince(p: any, defaut: string) {
 }
 
 /** Pastille de places restantes. */
+/**
+ * Places restantes : la couleur change à mesure qu'elles diminuent
+ * (vert au-delà de 10, orange de 6 à 10, rouge à 5 ou moins pour alerter le client).
+ */
 function PastillePlaces({ places, complet }: { places?: number; complet?: boolean }) {
   if (complet || places === 0) return <Pastille libelle="Complet" tonalite="neutre" />;
   if (places === undefined || places === null) return null;
-  return <Pastille libelle={`${places} place${places > 1 ? 's' : ''}`} tonalite={places <= 3 ? 'alerte' : 'info'} />;
+  const tonalite = places <= 5 ? 'danger' : places <= 10 ? 'alerte' : 'succes';
+  return <Pastille libelle={places <= 5 ? `Plus que ${places} place${places > 1 ? 's' : ''}` : `${places} places`} tonalite={tonalite} />;
+}
+
+/** Catégorie du voyage, toujours affichée (Classique, VIP, Premium). */
+function libelleCategorie(categorie: string): string {
+  if (categorie === 'vip') return 'VIP';
+  if (categorie === 'premium') return 'Premium';
+  return 'Classique';
+}
+
+/** Point « Départ » / « Arrivée » du trajet, lisible sur le fond bleu. */
+function PointTrajet({ type, ville }: { type: 'depart' | 'arrivee'; ville: string }) {
+  const depart = type === 'depart';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View style={{ width: 26, alignItems: 'center' }}>
+        {depart ? (
+          <View style={{ width: 14, height: 14, borderRadius: 7, borderWidth: 3, borderColor: couleurs.surface, backgroundColor: couleurs.succesVif }} />
+        ) : (
+          <Ionicons name="location" size={20} color={couleurs.surface} />
+        )}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Texte graisse="gras" taille={11.5} couleur={couleurs.ocean100} style={{ textTransform: 'uppercase', letterSpacing: 0.6 }}>
+          {depart ? 'Départ' : 'Arrivée'}
+        </Texte>
+        <Texte graisse="tresGras" taille={17} couleur={couleurs.surface} numberOfLines={1}>{ville}</Texte>
+      </View>
+    </View>
+  );
 }
 
 export default function AccueilScreen() {
@@ -51,6 +85,8 @@ export default function AccueilScreen() {
   const [chargementSuite, setChargementSuite] = useState(false);
   const dernierChargement = useRef(0);
   const [showSearchModal, setShowSearchModal] = useState(false);
+  // Carte de voyage appuyée (retour visuel : NativeWind ignore style={({pressed})=>...})
+  const [cartePressee, setCartePressee] = useState<number | null>(null);
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [showDestinationModal, setShowDestinationModal] = useState(false);
   const [provinceDetectee, setProvinceDetectee] = useState<string | null>(null);
@@ -379,48 +415,63 @@ export default function AccueilScreen() {
               const depart = nomProvince(voyage.trajet?.province_depart, 'Départ');
               const arrivee = nomProvince(voyage.trajet?.province_arrivee, 'Arrivée');
               return (
-                <Carte
+                <Pressable
                   key={voyage.voyage_id}
                   onPress={complet ? undefined : () => (isSearchMode ? reserver(voyage) : ouvrirCarte(voyage))}
+                  onPressIn={() => setCartePressee(voyage.voyage_id)}
+                  onPressOut={() => setCartePressee(null)}
+                  accessibilityRole="button"
                   accessibilityLabel={
                     plusieurs
-                      ? `${voyage.compagnie?.nom || 'Compagnie'}, ${depart} vers ${arrivee}, le ${voyage.date || ''}, ${departs.length} départs : ${departs.map((d) => heureCourte(d.heure_depart)).join(', ')}. Touchez pour choisir votre heure.`
-                      : `${voyage.compagnie?.nom || 'Compagnie'}, ${depart} vers ${arrivee}, ${voyage.date || ''} à ${voyage.heure_depart || ''}`
+                      ? `${voyage.compagnie?.nom || 'Compagnie'}, ${libelleCategorie(categorie)}, ${depart} vers ${arrivee}, le ${voyage.date || ''}, ${departs.length} départs : ${departs.map((d) => heureCourte(d.heure_depart)).join(', ')}. Touchez pour choisir votre heure.`
+                      : `${voyage.compagnie?.nom || 'Compagnie'}, ${libelleCategorie(categorie)}, ${depart} vers ${arrivee}, date de départ ${voyage.date || ''} à ${heureCourte(voyage.heure_depart || '')}`
                   }
-                  style={{ gap: 10, opacity: complet ? 0.6 : 1 }}
+                  style={{
+                    backgroundColor: couleurs.ocean800,
+                    borderRadius: rayons.bloc,
+                    padding: 16,
+                    gap: 14,
+                    opacity: complet ? 0.6 : cartePressee === voyage.voyage_id ? 0.9 : 1,
+                    ...ombres.bouton,
+                  }}
                 >
-                  {/* Compagnie + places */}
+                  {/* Compagnie + catégorie */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: couleurs.ocean950, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                    <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: couleurs.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
                       {voyage.compagnie?.logo ? (
                         <Image source={{ uri: voyage.compagnie.logo }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
                       ) : (
-                        <Texte graisse="tresGras" taille={12} couleur="#FFFFFF">{initiales(voyage.compagnie?.nom)}</Texte>
+                        <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean800}>{initiales(voyage.compagnie?.nom)}</Texte>
                       )}
                     </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Texte graisse="tresGras" taille={14} numberOfLines={1}>{voyage.compagnie?.nom || 'Compagnie'}</Texte>
-                      <Texte variante="legende" numberOfLines={1}>
-                        {plusieurs ? `${departs.length} départs ce jour` : voyage.type === 'nuit' ? 'Nuit' : 'Jour'}
-                        {voyage.trajet?.distance_km ? ` · ${voyage.trajet.distance_km} km` : ''}
-                        {voyage.trajet?.duree ? ` · ${voyage.trajet.duree}` : ''}
+                    <Texte graisse="tresGras" taille={15.5} couleur={couleurs.surface} numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+                      {voyage.compagnie?.nom || 'Compagnie'}
+                    </Texte>
+                    <View style={{ paddingHorizontal: 10, height: 26, borderRadius: rayons.pilule, justifyContent: 'center', backgroundColor: categorie === 'vip' || categorie === 'premium' ? couleurs.alerteVif : couleurs.ocean950 }}>
+                      <Texte graisse="tresGras" taille={12} couleur={categorie === 'vip' || categorie === 'premium' ? couleurs.ocean950 : couleurs.surface}>
+                        {libelleCategorie(categorie)}
                       </Texte>
                     </View>
-                    {(categorie === 'vip' || categorie === 'premium') && (
-                      <Pastille libelle={categorie === 'vip' ? 'VIP' : 'Premium'} tonalite="marine" point={false} />
-                    )}
-                    <PastillePlaces places={placesTotal ?? voyage.places_disponibles_restantes} complet={complet} />
                   </View>
 
-                  {/* Trajet */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Texte graisse="tresGras" taille={16} numberOfLines={1}>{depart}</Texte>
+                  {/* Départ et arrivée */}
+                  <View style={{ gap: 2 }}>
+                    <PointTrajet type="depart" ville={depart} />
+                    <View style={{ width: 26, alignItems: 'center' }}>
+                      <View style={{ width: 2, height: 14, borderRadius: 1, backgroundColor: couleurs.ocean300 }} />
                     </View>
-                    <Ionicons name="arrow-forward" size={16} color={couleurs.grisClair} />
-                    <View style={{ flex: 1, minWidth: 0, alignItems: 'flex-end' }}>
-                      <Texte graisse="tresGras" taille={16} numberOfLines={1}>{arrivee}</Texte>
-                    </View>
+                    <PointTrajet type="arrivee" ville={arrivee} />
+                  </View>
+
+                  {/* Date et heure de départ */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: couleurs.ocean950, borderRadius: rayons.petit, paddingHorizontal: 12, paddingVertical: 10 }}>
+                    <Ionicons name="calendar-outline" size={17} color={couleurs.ocean300} />
+                    <Texte graisse="moyen" taille={13.5} couleur={couleurs.surface} style={{ flex: 1 }}>
+                      Date de départ :{' '}
+                      <Texte graisse="tresGras" taille={13.5} couleur={couleurs.surface}>
+                        {plusieurs ? `${voyage.date || '—'}, ${departs.length} horaires` : `${voyage.date || '—'} à ${heureCourte(voyage.heure_depart || '') || '—'}`}
+                      </Texte>
+                    </Texte>
                   </View>
 
                   {/* Plusieurs heures de départ : bien visibles */}
@@ -430,31 +481,26 @@ export default function AccueilScreen() {
                         {departs.map((d) => (
                           <View
                             key={d.voyage_id}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: couleurs.ocean50, opacity: d.est_complet ? 0.45 : 1 }}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: couleurs.surface, opacity: d.est_complet ? 0.45 : 1 }}
                           >
                             <Ionicons name={iconeCreneau(d.heure_depart)} size={14} color={couleurs.ocean800} />
                             <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950} style={{ fontVariant: ['tabular-nums'] }}>{heureCourte(d.heure_depart)}</Texte>
                           </View>
                         ))}
                       </View>
-                      <Texte graisse="gras" taille={12} couleur={couleurs.ocean800}>Touchez pour choisir votre heure de départ</Texte>
+                      <Texte graisse="gras" taille={12} couleur={couleurs.ocean100}>Touchez pour choisir votre heure de départ</Texte>
                     </View>
                   )}
 
-                  {/* Date + prix */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10, borderTopWidth: 1, borderTopColor: couleurs.separateur }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="calendar-outline" size={15} color={couleurs.gris} />
-                      <Texte graisse="gras" taille={13} couleur={couleurs.encreDouce}>
-                        {plusieurs ? `${voyage.date || '—'} · ${departs.length} horaires` : `${voyage.date || '—'} · ${voyage.heure_depart || '—'}`}
-                      </Texte>
-                    </View>
-                    <Texte variante="montant" couleur={couleurs.ocean800}>
+                  {/* Prix + places restantes */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <Texte graisse="tresGras" taille={22} couleur={couleurs.surface}>
                       {typeof voyage.trajet?.tarif === 'number' ? formatAriary(voyage.trajet.tarif) : voyage.trajet?.tarif ?? '—'}
-                      <Texte graisse="gras" taille={12} couleur={couleurs.gris}> Ar</Texte>
+                      <Texte graisse="gras" taille={13} couleur={couleurs.ocean100}> Ar / place</Texte>
                     </Texte>
+                    <PastillePlaces places={placesTotal ?? voyage.places_disponibles_restantes} complet={complet} />
                   </View>
-                </Carte>
+                </Pressable>
               );
             })
           ) : (

@@ -1,5 +1,6 @@
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { Modal, Platform, Pressable, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { couleurs } from '../../theme/ocean';
 import { BoutonIcone } from './BoutonIcone';
@@ -35,7 +36,7 @@ export function FeuilleModale({ visible, onClose, titre, sousTitre, hauteur = 'a
         />
 
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           style={hauteur === 'pleine' ? { flex: 1, marginTop: insets.top + 24 } : { maxHeight: '92%' }}
         >
           <View

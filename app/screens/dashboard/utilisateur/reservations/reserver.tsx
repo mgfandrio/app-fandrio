@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, ScrollView, ActivityIndicator, Pressable, StatusBar, Platform, KeyboardAvoidingView } from 'react-native';
+import { View, ScrollView, ActivityIndicator, Pressable, StatusBar, Platform } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -82,6 +83,10 @@ export default function ReserverScreen() {
     const [plans, setPlans] = useState<any>(null);
     const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
     const [voyageurs, setVoyageurs] = useState<any[]>([]);
+    // Une seule section de numéros pour toute la réservation (quel que soit le nombre de voyageurs) :
+    // téléphone de contact (un des voyageurs, pour la compagnie) et numéro en cas d'urgence
+    // (celui du client par défaut, modifiable). Envoyés pour chaque voyageur à l'API.
+    const [contact, setContact] = useState<{ phone: string; phone2: string; urgenceModifiee?: boolean }>({ phone: '', phone2: '' });
     const [paymentMode, setPaymentMode] = useState<any>(null);
     const [reservationResult, setReservationResult] = useState<any>(null);
     // Réponse de l'API après l'envoi de la référence (écran « Paiement envoyé »)
@@ -129,6 +134,14 @@ export default function ReserverScreen() {
             .then((json) => json && setUtilisateur(JSON.parse(json)))
             .catch(() => {});
     }, []);
+
+    // Numéro en cas d'urgence : celui du client par défaut (tant qu'il ne l'a pas changé)
+    useEffect(() => {
+        const tel = saisirTelephone(utilisateur?.telephone || '');
+        if (telephoneValide(tel)) {
+            setContact((c) => (c.urgenceModifiee || c.phone2 ? c : { ...c, phone2: tel }));
+        }
+    }, [utilisateur]);
 
     // Réservation interrompue à reprendre ?
     useEffect(() => {
@@ -338,15 +351,15 @@ export default function ReserverScreen() {
             voyageurs: voyageurs.map((v) => ({
                 nom: (v.nom || '').trim() || undefined,
                 prenom: (v.prenom || '').trim() || undefined,
-                phone: v.phone,
-                phone2: v.phone2,
+                phone: contact.phone,
+                phone2: contact.phone2,
                 cin: v.cin || undefined,
                 age: v.age ? Number(v.age) : undefined,
                 siege_numero: v.siege_numero,
             })),
         };
         // On sauvegarde les voyageurs tels que saisis (« C'est moi », numéro d'urgence modifié...)
-        const sauvegarde = { ...data, voyageurs, voyage: selectedVoyage, voyageInfo: infosVoyage(selectedVoyage) };
+        const sauvegarde = { ...data, voyageurs, contact, voyage: selectedVoyage, voyageInfo: infosVoyage(selectedVoyage) };
 
         // Sauvegarde avant l'envoi : reprise possible après une coupure ou un plantage
         await savePendingReservation({ payload: sauvegarde, step: 4 });
@@ -499,10 +512,10 @@ export default function ReserverScreen() {
         } else if (currentStep === 4) {
             // Nom OU prénom : un seul suffit
             const sansNom = voyageurs.findIndex((v) => !(v.nom || '').trim() && !(v.prenom || '').trim());
-            const sansTel = voyageurs.findIndex((v) => !(v.phone || '').trim() || !(v.phone2 || '').trim());
             if (sansNom >= 0) alerte('Nom manquant', `Voyageur ${sansNom + 1} : écrivez son nom ou son prénom (un seul suffit).`);
-            else if (sansTel >= 0) alerte('Numéro manquant', `Voyageur ${sansTel + 1} : écrivez son numéro de téléphone et le numéro en cas d'urgence.`);
-            else if (!voyageurs.every((v) => telephoneValide(v.phone) && telephoneValide(v.phone2))) alerte('Numéro de téléphone incorrect', MESSAGE_TELEPHONE + " Vérifiez le téléphone et le numéro en cas d'urgence de chaque voyageur.");
+            else if (!contact.phone.trim()) alerte('Numéro manquant', "Écrivez le téléphone de contact : le numéro d'un des voyageurs, pour que la compagnie puisse vous joindre.");
+            else if (!contact.phone2.trim()) alerte('Numéro manquant', "Écrivez le numéro en cas d'urgence.");
+            else if (!telephoneValide(contact.phone) || !telephoneValide(contact.phone2)) alerte('Numéro de téléphone incorrect', MESSAGE_TELEPHONE + " Vérifiez le téléphone de contact et le numéro en cas d'urgence.");
             else createInitialReservation();
         } else if (currentStep === 5) {
             confirmPayment();
@@ -520,17 +533,14 @@ export default function ReserverScreen() {
     const updateVoyageur = (index: number, field: string, value: string) => {
         setVoyageurs((prev) => {
             const updated = [...prev];
-            const v = { ...updated[index], [field]: value };
-            if (field === 'phone2') {
-                // Modifié à la main : on ne le remplace plus automatiquement
-                v.urgenceModifiee = true;
-            } else if (field === 'phone' && !v.urgenceModifiee && telephoneValide(value)) {
-                // Numéro en cas d'urgence pré-rempli avec le premier numéro saisi (modifiable)
-                v.phone2 = value;
-            }
-            updated[index] = v;
+            updated[index] = { ...updated[index], [field]: value };
             return updated;
         });
+    };
+
+    const updateContact = (field: 'phone' | 'phone2', value: string) => {
+        // Numéro en cas d'urgence modifié à la main : on ne le remplace plus automatiquement
+        setContact((c) => ({ ...c, [field]: value, ...(field === 'phone2' ? { urgenceModifiee: true } : {}) }));
     };
 
     /** « C'est moi » : préremplit le voyageur avec le compte connecté. */
@@ -538,14 +548,13 @@ export default function ReserverScreen() {
         setVoyageurs((prev) => {
             const updated = [...prev];
             updated[index] = coche && utilisateur
-                ? {
-                    ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '', phone: utilisateur.telephone || '',
-                    // Numéro en cas d'urgence pré-rempli tant qu'il n'a pas été modifié à la main
-                    ...(!updated[index].urgenceModifiee && telephoneValide(utilisateur.telephone) ? { phone2: saisirTelephone(utilisateur.telephone) } : {}),
-                }
+                ? { ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '' }
                 : { ...updated[index], moi: false };
             return updated;
         });
+        // Le client voyage : son numéro devient le téléphone de contact s'il n'y en a pas encore
+        const tel = saisirTelephone(utilisateur?.telephone || '');
+        if (coche && telephoneValide(tel)) setContact((c) => (c.phone ? c : { ...c, phone: tel }));
     };
 
     const toggleSeat = (code: string) => {
@@ -809,18 +818,42 @@ export default function ReserverScreen() {
                     <ChampSaisie libelle="N° CIN" value={v.cin} onChangeText={(val) => updateVoyageur(index, 'cin', val)} placeholder="Facultatif" keyboardType="number-pad" />
                 </View>
             </View>
-            <ChampSaisie libelle="Téléphone" obligatoire value={v.phone} onChangeText={(val) => updateVoyageur(index, 'phone', saisirTelephone(val))} maxLength={10} keyboardType="number-pad" placeholder="032 XX XXX XX" />
+        </Carte>
+    );
+
+    /** Une seule section de numéros pour tous les voyageurs de la réservation. */
+    const renderContact = () => (
+        <Carte style={{ gap: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: couleurs.ocean50, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="call-outline" size={18} color={couleurs.ocean800} />
+                </View>
+                <View style={{ flex: 1 }}>
+                    <Texte graisse="tresGras" taille={15}>Numéros de téléphone</Texte>
+                    <Texte variante="legende">{voyageurs.length > 1 ? `Pour les ${voyageurs.length} voyageurs` : 'Pour le voyageur'}</Texte>
+                </View>
+            </View>
+            <ChampSaisie
+                libelle="Téléphone de contact"
+                obligatoire
+                value={contact.phone}
+                onChangeText={(val) => updateContact('phone', saisirTelephone(val))}
+                maxLength={10}
+                keyboardType="number-pad"
+                placeholder="032 XX XXX XX"
+                aide="Le numéro d'un des voyageurs : la compagnie l'appelle en cas de besoin."
+            />
             <ChampSaisie
                 libelle="Numéro en cas d'urgence"
                 obligatoire
-                value={v.phone2}
-                onChangeText={(val) => updateVoyageur(index, 'phone2', saisirTelephone(val))}
+                value={contact.phone2}
+                onChangeText={(val) => updateContact('phone2', saisirTelephone(val))}
                 keyboardType="number-pad"
                 maxLength={10}
                 placeholder="034 XX XXX XX"
-                aide={v.urgenceModifiee
+                aide={contact.urgenceModifiee
                     ? 'Un proche à prévenir en cas de problème sur la route.'
-                    : 'Rempli avec le numéro ci-dessus. Vous pouvez mettre celui d\'un proche.'}
+                    : 'Votre numéro par défaut. Vous pouvez mettre celui d\'un proche.'}
             />
         </Carte>
     );
@@ -833,6 +866,7 @@ export default function ReserverScreen() {
                 <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Écrivez le nom ou le prénom de chaque voyageur, comme sur sa pièce d'identité.</Texte>
             </View>
             {voyageurs.map(renderVoyageur)}
+            {renderContact()}
         </View>
     );
 
@@ -1173,7 +1207,7 @@ export default function ReserverScreen() {
                 </View>
             )}
 
-            <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+            <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
                 <ScrollView
                     style={{ flex: 1 }}
                     contentContainerStyle={{ padding: 16, paddingTop: marine ? insets.top + 20 : 16, paddingBottom: 24 }}
@@ -1250,6 +1284,9 @@ export default function ReserverScreen() {
                                 setSelectedVoyage(p.voyage);
                                 setSelectedSeats(p.sieges || []);
                                 setVoyageurs(p.voyageurs || []);
+                                // Numéros de la réservation (anciennes sauvegardes : ceux du 1er voyageur)
+                                const premier = (p.voyageurs || [])[0] || {};
+                                setContact(p.contact || { phone: premier.phone || '', phone2: premier.phone2 || '', urgenceModifiee: true });
                                 if (resumeData.res_id) {
                                     // Réservation déjà créée -> paiement (le délai vient du serveur)
                                     setReservationResult({

@@ -4,13 +4,13 @@ import axios from 'axios';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StatusBar,
-  View
+  View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Bouton, BoutonIcone, CaseACocher, ChampSaisie, Etapes, Texte } from '../../components/ui';
@@ -261,7 +261,7 @@ export default function RegisterScreen() {
       <DialogComponent />
       <StatusBar barStyle="dark-content" backgroundColor={couleurs.surface} />
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView
           contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24, paddingHorizontal: 24, gap: 22 }}
           keyboardShouldPersistTaps="handled"

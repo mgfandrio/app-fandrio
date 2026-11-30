@@ -11,6 +11,7 @@ import {
 } from "@expo-google-fonts/manrope";
 import { View, Text, ScrollView, TouchableOpacity } from "react-native";
 import { NetworkProvider } from "./hooks/useNetwork";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import OfflineBanner from "./components/common/OfflineBanner";
 
 class ErrorBoundary extends React.Component<
@@ -82,10 +83,13 @@ export default function RootLayout() {
 
   return (
     <ErrorBoundary>
-      <NetworkProvider>
-        <Stack screenOptions={{ headerShown: false }} />
-        <OfflineBanner />
-      </NetworkProvider>
+      {/* Clavier : les champs restent visibles au-dessus du clavier (Android plein écran compris) */}
+      <KeyboardProvider>
+        <NetworkProvider>
+          <Stack screenOptions={{ headerShown: false }} />
+          <OfflineBanner />
+        </NetworkProvider>
+      </KeyboardProvider>
     </ErrorBoundary>
   );
 }
