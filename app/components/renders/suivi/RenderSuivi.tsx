@@ -452,7 +452,7 @@ export function DetailSuivi({ voyage, onClose, onChange }: { voyage: VoyageSuivi
                   </View>
                   <Texte graisse="gras" taille={14} numberOfLines={1} style={{ flex: 1 }}>{[p.prenom, p.nom].filter(Boolean).join(' ')}</Texte>
                   {v.statut_suivi === 'a_cloturer' && (
-                    <Pastille libelle={p.embarque ? 'À bord' : 'Pas encore'} tonalite={p.embarque ? 'succes' : 'neutre'} />
+                    <Pastille libelle={p.embarque ? 'À bord' : 'Pas encore à bord'} tonalite={p.embarque ? 'succes' : 'neutre'} />
                   )}
                 </View>
               ))}
