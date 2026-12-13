@@ -96,6 +96,35 @@ export const tonalites = {
 export type Tonalite = keyof typeof tonalites;
 
 /**
+ * Couleurs des cartes de voyage par catégorie (accueil) :
+ * Classique marine, VIP or, Premium bordeaux et or rosé.
+ */
+export const cartesCategorie = {
+  classique: {
+    fond: '#0A2540', bord: '#2A4A6E', ombre: '#062A4A',
+    texte: '#FFFFFF', libelle: '#8FA9C6', secondaire: '#C4D4E6', separateur: '#2A4A6E',
+    badgeFond: 'rgba(255,255,255,0.14)', badgeTexte: '#FFFFFF', prix: '#FFFFFF', accent: '#5FB0F2',
+  },
+  vip: {
+    fond: '#C9A24E', bord: '#B48C3A', ombre: '#966E1E',
+    texte: '#2A1E05', libelle: '#45330A', secondaire: '#45330A', separateur: '#A8833A',
+    badgeFond: '#2A1E05', badgeTexte: '#F1DDA6', prix: '#2A1E05', accent: '#2A1E05',
+  },
+  premium: {
+    fond: '#5A1428', bord: '#7A2A40', ombre: '#5A1428',
+    texte: '#FFFFFF', libelle: '#E3B3BF', secondaire: '#F0D4DB', separateur: '#7A2A40',
+    badgeFond: '#F2C9A8', badgeTexte: '#4A0F20', prix: '#F2C9A8', accent: '#F2C9A8',
+  },
+} as const;
+
+export type CarteCategorie = (typeof cartesCategorie)[keyof typeof cartesCategorie];
+
+/** Palette de la carte selon la catégorie du voyage (classique par défaut). */
+export function paletteCategorie(categorie: string): CarteCategorie {
+  return categorie === 'vip' ? cartesCategorie.vip : categorie === 'premium' ? cartesCategorie.premium : cartesCategorie.classique;
+}
+
+/**
  * Date locale au format AAAA-MM-JJ (pour l'API).
  * Ne pas utiliser toISOString() : il donne la date en heure de Greenwich,
  * soit la veille entre 0 h et 3 h à Madagascar (UTC+3).
