@@ -22,6 +22,8 @@ const lire = (cle: string, valeur: string | undefined): string => {
 export const config = {
   API_URL: lire('EXPO_PUBLIC_API_URL', process.env.EXPO_PUBLIC_API_URL),
   X_API_KEY: lire('EXPO_PUBLIC_X_API_KEY', process.env.EXPO_PUBLIC_X_API_KEY),
+  /** Site public : conditions d'utilisation, politique de confidentialité. */
+  SITE_URL: (process.env.EXPO_PUBLIC_SITE_URL || 'https://www.fandrio.duckdns.org').replace(/\/$/, ''),
 } as const;
 
 // Validation des variables critiques

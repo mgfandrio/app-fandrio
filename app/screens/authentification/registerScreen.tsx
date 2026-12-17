@@ -17,6 +17,16 @@ import { Bouton, BoutonIcone, CaseACocher, ChampSaisie, Etapes, Texte } from '..
 import { couleurs } from '../../theme/ocean';
 
 import { saisirTelephone, telephoneValide, MESSAGE_TELEPHONE } from '../../utils/telephone';
+import * as WebBrowser from 'expo-web-browser';
+
+/** Ouvre une page légale du site FANDRIO dans l'application (navigateur intégré). */
+function ouvrirPageLegale(page: 'conditions' | 'confidentialite') {
+  WebBrowser.openBrowserAsync(`${config.SITE_URL}/${page}`, {
+    toolbarColor: couleurs.ocean950,
+    controlsColor: couleurs.surface,
+    presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
+  }).catch(() => {});
+}
 const ETAPES = ['Identité', 'Sécurité', 'Vérification'];
 
 export default function RegisterScreen() {
@@ -396,8 +406,38 @@ export default function RegisterScreen() {
                 coche={acceptConditions}
                 onChange={setAcceptConditions}
                 desactive={loading}
-                libelle="J'accepte les conditions d'utilisation et la politique de confidentialité de FANDRIO."
+                libelle={
+                  <Texte graisse="moyen" taille={13.5} couleur={couleurs.encreDouce} style={{ flexShrink: 1 }}>
+                    J'accepte les{' '}
+                    <Texte graisse="tresGras" taille={13.5} couleur={couleurs.ocean800} style={{ textDecorationLine: 'underline' }} onPress={() => ouvrirPageLegale('conditions')} accessibilityRole="link">
+                      conditions d'utilisation
+                    </Texte>
+                    {' '}et la{' '}
+                    <Texte graisse="tresGras" taille={13.5} couleur={couleurs.ocean800} style={{ textDecorationLine: 'underline' }} onPress={() => ouvrirPageLegale('confidentialite')} accessibilityRole="link">
+                      politique de confidentialité
+                    </Texte>
+                    {' '}de FANDRIO.
+                  </Texte>
+                }
               />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  onPress={() => ouvrirPageLegale('conditions')}
+                  accessibilityRole="link"
+                  style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, borderWidth: 1.5, borderColor: couleurs.ocean100, backgroundColor: couleurs.surface }}
+                >
+                  <Ionicons name="document-text-outline" size={17} color={couleurs.ocean800} />
+                  <Texte graisse="gras" taille={13} couleur={couleurs.ocean800}>Lire les conditions</Texte>
+                </Pressable>
+                <Pressable
+                  onPress={() => ouvrirPageLegale('confidentialite')}
+                  accessibilityRole="link"
+                  style={{ flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 12, borderWidth: 1.5, borderColor: couleurs.ocean100, backgroundColor: couleurs.surface }}
+                >
+                  <Ionicons name="shield-checkmark-outline" size={17} color={couleurs.ocean800} />
+                  <Texte graisse="gras" taille={13} couleur={couleurs.ocean800}>Lire la confidentialité</Texte>
+                </Pressable>
+              </View>
             </View>
           )}
 
@@ -408,7 +448,15 @@ export default function RegisterScreen() {
             {currentTab < 2 ? (
               <Bouton titre="Continuer" onPress={handleNext} />
             ) : (
-              <Bouton titre="Créer mon compte" onPress={handleRegister} chargement={loading} />
+              <>
+                {/* Grisé tant que les conditions ne sont pas acceptées */}
+                <Bouton titre="Créer mon compte" onPress={handleRegister} chargement={loading} desactive={!acceptConditions} />
+                {!acceptConditions && (
+                  <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris} centre>
+                    Cochez la case ci-dessus pour créer votre compte.
+                  </Texte>
+                )}
+              </>
             )}
             <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
               <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Déjà inscrit ? </Texte>
