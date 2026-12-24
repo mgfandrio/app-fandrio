@@ -65,7 +65,7 @@ export function ProvincesSys({ onRetour }: { onRetour: () => void }) {
         setEdition({ visible: false, id: null });
         await charger();
       } else {
-        message('Enregistrement impossible', r?.message || 'Une erreur est survenue.');
+        message('Enregistrement impossible', r?.message || 'La province n’a pas été enregistrée. Vérifiez votre connexion et réessayez.');
       }
     } finally {
       setEnvoi(false);
@@ -85,7 +85,7 @@ export function ProvincesSys({ onRetour }: { onRetour: () => void }) {
         if (r?.statut) {
           setEdition({ visible: false, id: null });
           await charger();
-        } else message('Suppression impossible', r?.message || 'Une erreur est survenue.');
+        } else message('Suppression impossible', r?.message || 'La province n’a pas été supprimée. Réessayez dans un instant.');
       },
       onCancel: () => {},
     });
@@ -147,7 +147,7 @@ export function ProvincesSys({ onRetour }: { onRetour: () => void }) {
         pied={<Bouton titre={edition.id ? 'Enregistrer' : 'Ajouter la province'} onPress={enregistrer} chargement={envoi} />}
       >
         <View style={{ paddingHorizontal: 20, paddingBottom: 8, gap: 14 }}>
-          <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} placeholder="Antananarivo" autoCapitalize="words" />
+          <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} placeholder="Antananarivo" filtre="nom" maxLength={60} />
           <View style={{ gap: 6 }}>
             <Texte graisse="gras" taille={12.5} couleur={couleurs.encreDouce}>Orientation</Texte>
             <View style={{ gap: 8 }}>

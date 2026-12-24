@@ -11,7 +11,8 @@ import { couleurs } from '../../theme/ocean';
 import { ChampChoix, FeuilleChoix } from '../voyages/FeuilleChoix';
 import { donnees } from './outils';
 
-import { saisirTelephone } from '../../utils/telephone';
+import { MESSAGE_TELEPHONE, telephoneValide } from '../../utils/telephone';
+import { emailValide, nomValide } from '../../utils/saisie';
 interface Props {
   visible: boolean;
   /** Compagnie à modifier ; absent = création (avec son administrateur). */
@@ -103,17 +104,21 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
       if (!f.comp_nom.trim()) return 'Indiquez le nom de la compagnie.';
       if (!f.comp_description.trim()) return 'Ajoutez une courte description.';
       if (!f.comp_phone.trim() || !f.comp_email.trim()) return 'Indiquez le téléphone et l’email de la compagnie.';
-      if (!/^\S+@\S+\.\S+$/.test(f.comp_email.trim())) return 'L’email de la compagnie n’est pas valide.';
+      if (!telephoneValide(f.comp_phone)) return 'Téléphone de la compagnie : ' + MESSAGE_TELEPHONE;
+      if (!emailValide(f.comp_email)) return 'L’e-mail de la compagnie est incorrect. Exemple : contact@compagnie.mg';
       if (!f.comp_adresse.trim()) return 'Indiquez l’adresse du siège.';
     }
     if (n === 1) {
       if (!f.comp_localisation) return 'Choisissez la province du siège.';
       if (!f.comp_nif.trim() || !f.comp_stat.trim()) return 'Indiquez le NIF et le numéro STAT.';
+      if (!/\d/.test(f.comp_nif) || !/\d/.test(f.comp_stat)) return 'Le NIF et le numéro STAT doivent contenir des chiffres.';
     }
     if (n === 2) {
       if (!f.admin_prenom.trim() || !f.admin_nom.trim()) return 'Indiquez le prénom et le nom de l’administrateur.';
-      if (!/^\S+@\S+\.\S+$/.test(f.admin_email.trim())) return 'L’email de l’administrateur n’est pas valide.';
+      if (!nomValide(f.admin_prenom) || !nomValide(f.admin_nom)) return 'Le prénom et le nom de l’administrateur doivent contenir au moins 2 lettres.';
+      if (!emailValide(f.admin_email)) return 'L’e-mail de l’administrateur est incorrect. Exemple : nom@gmail.com';
       if (!f.admin_telephone.trim()) return 'Indiquez le téléphone de l’administrateur.';
+      if (!telephoneValide(f.admin_telephone)) return 'Téléphone de l’administrateur : ' + MESSAGE_TELEPHONE;
       if (f.admin_mot_de_passe.length < 6) return 'Le mot de passe doit avoir au moins 6 caractères.';
     }
     return null;
@@ -172,7 +177,7 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
         });
       } else {
         const detail = r?.erreurs ? Object.values(r.erreurs).flat().join('\n') : r?.message;
-        message(edition ? 'Modification impossible' : 'Création impossible', detail || 'Une erreur est survenue.');
+        message(edition ? 'Modification impossible' : 'Création impossible', detail || 'La compagnie n’a pas été enregistrée. Vérifiez votre connexion et réessayez.');
       }
     } finally {
       setEnvoi(false);
@@ -201,17 +206,17 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
             <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {etape === 0 && (
                 <>
-                  <ChampSaisie libelle="Nom de la compagnie" value={f.comp_nom} onChangeText={(t) => maj({ comp_nom: t })} placeholder="Mahery Trans" autoCapitalize="words" />
-                  <ChampSaisie libelle="Description" value={f.comp_description} onChangeText={(t) => maj({ comp_description: t })} placeholder="Ce que les voyageurs doivent savoir" multiline style={{ minHeight: 80, textAlignVertical: 'top' }} />
+                  <ChampSaisie libelle="Nom de la compagnie" value={f.comp_nom} onChangeText={(t) => maj({ comp_nom: t })} placeholder="Mahery Trans" autoCapitalize="words" maxLength={100} />
+                  <ChampSaisie libelle="Description" value={f.comp_description} onChangeText={(t) => maj({ comp_description: t })} placeholder="Ce que les voyageurs doivent savoir" maxLength={500} multiline style={{ minHeight: 80, textAlignVertical: 'top' }} />
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="Téléphone" value={f.comp_phone} onChangeText={(t) => maj({ comp_phone: saisirTelephone(t) })} maxLength={10} keyboardType="number-pad" placeholder="034 00 000 00" />
+                      <ChampSaisie libelle="Téléphone" value={f.comp_phone} onChangeText={(t) => maj({ comp_phone: t })} filtre="telephone" keyboardType="number-pad" placeholder="034 00 000 00" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="Email" value={f.comp_email} onChangeText={(t) => maj({ comp_email: t })} keyboardType="email-address" autoCapitalize="none" placeholder="contact@…" />
+                      <ChampSaisie libelle="Email" value={f.comp_email} onChangeText={(t) => maj({ comp_email: t })} filtre="email" placeholder="contact@…" />
                     </View>
                   </View>
-                  <ChampSaisie libelle="Adresse du siège" value={f.comp_adresse} onChangeText={(t) => maj({ comp_adresse: t })} placeholder="Lot, quartier, ville" />
+                  <ChampSaisie libelle="Adresse du siège" value={f.comp_adresse} onChangeText={(t) => maj({ comp_adresse: t })} placeholder="Lot, quartier, ville" maxLength={255} />
                 </>
               )}
 
@@ -237,10 +242,10 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
                   </View>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="NIF" value={f.comp_nif} onChangeText={(t) => maj({ comp_nif: t })} keyboardType="number-pad" />
+                      <ChampSaisie libelle="NIF" value={f.comp_nif} onChangeText={(t) => maj({ comp_nif: t.replace(/[^A-Za-z0-9 -]/g, '').replace(/ {2,}/g, ' ').toUpperCase() })} autoCapitalize="characters" autoCorrect={false} maxLength={30} placeholder="Tel qu’écrit sur la carte fiscale" />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="STAT" value={f.comp_stat} onChangeText={(t) => maj({ comp_stat: t })} placeholder="N° statistique" />
+                      <ChampSaisie libelle="STAT" value={f.comp_stat} onChangeText={(t) => maj({ comp_stat: t.replace(/[^A-Za-z0-9 -]/g, '').replace(/ {2,}/g, ' ').toUpperCase() })} autoCapitalize="characters" autoCorrect={false} maxLength={30} placeholder="N° statistique" />
                     </View>
                   </View>
                   <View style={{ gap: 6 }}>
@@ -292,14 +297,14 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
                   <Texte graisse="moyen" taille={13} couleur={couleurs.gris}>Ce compte gérera la compagnie dans l’application (voyages, véhicules, paiements).</Texte>
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="Prénom" value={f.admin_prenom} onChangeText={(t) => maj({ admin_prenom: t })} autoCapitalize="words" />
+                      <ChampSaisie libelle="Prénom" value={f.admin_prenom} onChangeText={(t) => maj({ admin_prenom: t })} filtre="nom" maxLength={60} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <ChampSaisie libelle="Nom" value={f.admin_nom} onChangeText={(t) => maj({ admin_nom: t })} autoCapitalize="words" />
+                      <ChampSaisie libelle="Nom" value={f.admin_nom} onChangeText={(t) => maj({ admin_nom: t })} filtre="nom" maxLength={60} />
                     </View>
                   </View>
-                  <ChampSaisie libelle="Email de connexion" value={f.admin_email} onChangeText={(t) => maj({ admin_email: t })} keyboardType="email-address" autoCapitalize="none" icone="mail-outline" />
-                  <ChampSaisie libelle="Téléphone" value={f.admin_telephone} onChangeText={(t) => maj({ admin_telephone: saisirTelephone(t) })} maxLength={10} keyboardType="number-pad" icone="call-outline" />
+                  <ChampSaisie libelle="Email de connexion" value={f.admin_email} onChangeText={(t) => maj({ admin_email: t })} filtre="email" icone="mail-outline" />
+                  <ChampSaisie libelle="Téléphone" value={f.admin_telephone} onChangeText={(t) => maj({ admin_telephone: t })} filtre="telephone" keyboardType="number-pad" icone="call-outline" />
                   <ChampSaisie libelle="Mot de passe provisoire" value={f.admin_mot_de_passe} onChangeText={(t) => maj({ admin_mot_de_passe: t })} motDePasse autoCapitalize="none" aide="Au moins 6 caractères. À transmettre à l’administrateur, qui pourra le changer." />
                 </>
               )}

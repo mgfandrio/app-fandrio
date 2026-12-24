@@ -98,7 +98,7 @@ function DetailVehiculeContenu({ visible, voitureId, onClose, onModifier, onChan
           await charger();
           onChange?.();
         } catch (e: any) {
-          showDialog({ title: 'Action impossible', message: e?.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+          showDialog({ title: 'Action impossible', message: e?.message || 'L’action n’a pas été enregistrée. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
         } finally {
           setEnvoi(false);
         }

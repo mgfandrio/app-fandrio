@@ -18,7 +18,7 @@ export const genererFicheVoyageurs = async (voyage: any): Promise<void> => {
       reservationAdminService.obtenirPlanSieges(voyage.voyage_id).catch(() => null),
     ]);
     if (!res.statut || !res.data?.voyageurs) {
-      Alert.alert('Erreur', 'Impossible de récupérer la liste des voyageurs.');
+      Alert.alert('Fiche non disponible', 'La liste des voyageurs n’a pas pu être récupérée. Vérifiez votre connexion et réessayez.');
       return;
     }
 
@@ -231,7 +231,7 @@ export const genererFicheVoyageurs = async (voyage: any): Promise<void> => {
     }
   } catch (error: any) {
     console.error('Erreur génération fiche voyageurs:', error);
-    Alert.alert('Erreur', error?.message || 'Impossible de générer la fiche voyageurs.');
+    Alert.alert('Fiche non créée', error?.message || 'La fiche des voyageurs n’a pas pu être créée. Réessayez dans un instant.');
   }
 };
 

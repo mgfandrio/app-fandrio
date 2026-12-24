@@ -116,7 +116,7 @@ export default function ReservationDetailScreen() {
                         await oublierBillet(Number(id));
                         await loadDetail();
                     } else {
-                        showDialog({ title: 'Annulation impossible', message: r?.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+                        showDialog({ title: 'Annulation impossible', message: r?.message || 'Le billet n’a pas été annulé. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
                     }
                 } finally {
                     setAnnulation(false);

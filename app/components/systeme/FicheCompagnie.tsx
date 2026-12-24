@@ -80,7 +80,7 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
     setOccupe(true);
     try {
       const r = await appel();
-      if (r?.statut === false) message('Action impossible', r.message || 'Une erreur est survenue.');
+      if (r?.statut === false) message('Action impossible', r.message || 'La modification n’a pas été enregistrée. Vérifiez votre connexion et réessayez.');
       await charger();
       onChange?.();
     } finally {

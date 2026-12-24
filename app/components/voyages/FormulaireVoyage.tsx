@@ -351,7 +351,7 @@ function FormulaireVoyageContenu({ visible, voyageId, onClose, onSuccess }: Prop
             apres
           );
         } else {
-          message('Programmation impossible', r.message || 'Une erreur est survenue.');
+          message('Programmation impossible', r.message || 'Le voyage n’a pas été programmé. Réessayez dans un instant.');
         }
       } else {
         const data = { ...base, voyage_date: dates[0], voyage_heure_depart: heure, ...champsPublication };
@@ -365,11 +365,11 @@ function FormulaireVoyageContenu({ visible, voyageId, onClose, onSuccess }: Prop
                 : edition ? 'Les modifications sont enregistrées.' : 'Le voyage est ouvert aux réservations.';
           message(titreSucces, detail, 'success', apres);
         } else {
-          message(edition ? 'Modification impossible' : 'Programmation impossible', r.message || 'Une erreur est survenue.');
+          message(edition ? 'Modification impossible' : 'Programmation impossible', r.message || 'Le voyage n’a pas été enregistré. Réessayez dans un instant.');
         }
       }
     } catch (e: any) {
-      message('Erreur', e?.message || 'Une erreur est survenue.');
+      message(edition ? 'Modification impossible' : 'Programmation impossible', e?.message || 'Le voyage n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
     } finally {
       setEnvoi(false);
     }

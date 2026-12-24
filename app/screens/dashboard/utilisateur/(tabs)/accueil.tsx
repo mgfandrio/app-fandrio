@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { ActivityIndicator, View, ScrollView, Image, RefreshControl, Pressable, StatusBar } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
@@ -42,6 +43,9 @@ function PastillePlaces({ places, complet }: { places?: number; complet?: boolea
   const tonalite = places <= 5 ? 'danger' : places <= 10 ? 'alerte' : 'succes';
   return <Pastille libelle={places <= 5 ? `Plus que ${places} place${places > 1 ? 's' : ''}` : `${places} places`} tonalite={tonalite} />;
 }
+
+/** Forme « billet » des cartes de voyage : deux coins très arrondis en diagonale, deux coins vifs. */
+const FORME_BILLET = { borderTopLeftRadius: 28, borderBottomRightRadius: 28, borderTopRightRadius: 10, borderBottomLeftRadius: 10 } as const;
 
 /** Catégorie du voyage, toujours affichée (Classique, VIP, Premium). */
 function libelleCategorie(categorie: string): string {
@@ -418,8 +422,21 @@ export default function AccueilScreen() {
               // Couleurs de la carte : Classique marine, VIP or, Premium bordeaux et or rosé
               const p = paletteCategorie(categorie);
               return (
-                <Pressable
+                <View
                   key={voyage.voyage_id}
+                  style={{
+                    ...FORME_BILLET,
+                    backgroundColor: p.fond,
+                    opacity: complet ? 0.6 : 1,
+                    transform: [{ scale: cartePressee === voyage.voyage_id ? 0.98 : 1 }],
+                    shadowColor: p.ombre,
+                    shadowOffset: { width: 0, height: 12 },
+                    shadowOpacity: 0.3,
+                    shadowRadius: 18,
+                    elevation: 7,
+                  }}
+                >
+                <Pressable
                   onPress={complet ? undefined : () => (isSearchMode ? reserver(voyage) : ouvrirCarte(voyage))}
                   onPressIn={() => setCartePressee(voyage.voyage_id)}
                   onPressOut={() => setCartePressee(null)}
@@ -429,21 +446,15 @@ export default function AccueilScreen() {
                       ? `${voyage.compagnie?.nom || 'Compagnie'}, ${libelleCategorie(categorie)}, ${depart} vers ${arrivee}, le ${voyage.date || ''}, ${departs.length} départs : ${departs.map((d) => heureCourte(d.heure_depart)).join(', ')}. Touchez pour choisir votre heure.`
                       : `${voyage.compagnie?.nom || 'Compagnie'}, ${libelleCategorie(categorie)}, ${depart} vers ${arrivee}, date de départ ${voyage.date || ''} à ${heureCourte(voyage.heure_depart || '')}`
                   }
-                  style={{
-                    backgroundColor: p.fond,
-                    borderWidth: 1,
-                    borderColor: p.bord,
-                    borderRadius: rayons.bloc,
-                    padding: 16,
-                    gap: 14,
-                    opacity: complet ? 0.6 : cartePressee === voyage.voyage_id ? 0.9 : 1,
-                    shadowColor: p.ombre,
-                    shadowOffset: { width: 0, height: 10 },
-                    shadowOpacity: 0.25,
-                    shadowRadius: 18,
-                    elevation: 5,
-                  }}
+                  style={{ ...FORME_BILLET, overflow: 'hidden', padding: 16, gap: 14 }}
                 >
+                  {/* Fond du billet : dégradé, reflet et motif de la catégorie en filigrane */}
+                  <LinearGradient colors={p.degrade} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+                  <View pointerEvents="none" style={{ position: 'absolute', top: -80, right: -70, width: 200, height: 200, borderRadius: 100, backgroundColor: p.accent, opacity: 0.1 }} />
+                  <View pointerEvents="none" style={{ position: 'absolute', top: -40, right: -30, width: 120, height: 120, borderRadius: 60, borderWidth: 1.5, borderColor: p.accent, opacity: 0.18 }} />
+                  <Ionicons pointerEvents="none" name={p.motif} size={110} color={p.texte} style={{ position: 'absolute', right: -14, top: 52, opacity: 0.06 }} />
+                  <LinearGradient pointerEvents="none" colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 60 }} />
+
                   {/* Compagnie + catégorie */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: couleurs.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -472,8 +483,19 @@ export default function AccueilScreen() {
                     <PointTrajet type="arrivee" ville={arrivee} p={p} />
                   </View>
 
+                  {/* Perforation du billet : deux encoches et un pointillé */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: -16, marginVertical: -2 }}>
+                    <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: couleurs.fond, marginLeft: -11 }} />
+                    <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+                      {Array.from({ length: 22 }).map((_, i) => (
+                        <View key={i} style={{ width: 6, height: 2, borderRadius: 1, backgroundColor: p.accent, opacity: 0.45 }} />
+                      ))}
+                    </View>
+                    <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: couleurs.fond, marginRight: -11 }} />
+                  </View>
+
                   {/* Date et heure de départ */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: p.separateur, paddingTop: 12 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Ionicons name="calendar-outline" size={17} color={p.accent} />
                     <Texte graisse="moyen" taille={13.5} couleur={p.secondaire} style={{ flex: 1 }}>
                       Date de départ :{' '}
@@ -510,6 +532,7 @@ export default function AccueilScreen() {
                     <PastillePlaces places={placesTotal ?? voyage.places_disponibles_restantes} complet={complet} />
                   </View>
                 </Pressable>
+                </View>
               );
             })
           ) : (

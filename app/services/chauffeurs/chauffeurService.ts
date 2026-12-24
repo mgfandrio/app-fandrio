@@ -70,7 +70,7 @@ class ChauffeurService {
       const errorMessage = errorData?.message || error?.message || '';
       
       // Accepter 404 ou message contenant "chauffeur"
-      if (status === 404 || errorMessage.toLowerCase().includes('chauffeur')) {
+      if (status === 404) {
         return {
           statut: true,
           message: 'Aucun chauffeur trouvé',

@@ -120,7 +120,7 @@ export const RenderVersements = ({ onMenu }: { onMenu?: () => void }) => {
           await charger(1);
           showDialog({ title: 'Versement réglé', message: r.message || 'Le versement est réglé.', type: 'success', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
         } else {
-          showDialog({ title: 'Règlement impossible', message: r.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+          showDialog({ title: 'Règlement impossible', message: r.message || 'Le règlement n’a pas été enregistré. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
         }
       },
       onCancel: () => {},

@@ -179,7 +179,7 @@ function EditeurPlanContenu({ visible, voitureId, titre, grilleInitiale, placesA
         onEnregistre();
         onClose();
       } else {
-        showDialog({ title: 'Plan non enregistré', message: r?.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+        showDialog({ title: 'Plan non enregistré', message: r?.message || 'Le plan des sièges n’a pas été enregistré. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
       }
     } finally {
       setEnvoi(false);

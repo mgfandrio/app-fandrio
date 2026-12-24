@@ -191,7 +191,7 @@ class CommissionService {
       const response = await apiClient.post(`${this.BASE_PATH}/collectes/${collecteId}/relancer`);
       return response.data;
     } catch (error: any) {
-      return { statut: false, message: error.response?.data?.message || 'Erreur réseau : la relance n’a pas été envoyée.' };
+      return { statut: false, message: error.response?.data?.message || error?.message || 'Erreur réseau : la relance n’a pas été envoyée.' };
     }
   }
 

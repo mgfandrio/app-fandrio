@@ -100,7 +100,7 @@ export function UtilisateursSys() {
         setOccupe(true);
         try {
           const r: any = await appel();
-          if (r?.statut === false) showDialog({ title: 'Action impossible', message: r.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+          if (r?.statut === false) showDialog({ title: 'Action impossible', message: r.message || 'La modification n’a pas été enregistrée. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
           setFiche(null);
           await Promise.all([charger(1), chargerStats()]);
         } finally {

@@ -95,7 +95,7 @@ export const RenderRemboursements = ({ onMenu }: { onMenu?: () => void }) => {
       if (res?.statut) {
         message('Remboursement enregistré', res?.message || `${r.client?.nom || 'Le client'} va confirmer qu’il l’a bien reçu.`, 'success');
         await charger(filtre);
-      } else message('Action impossible', res?.message || 'Une erreur est survenue.');
+      } else message('Action impossible', res?.message || 'Le remboursement n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
     } finally {
       setEnvoi(null);
     }
@@ -183,7 +183,8 @@ export const RenderRemboursements = ({ onMenu }: { onMenu?: () => void }) => {
                       value={references[r.res_id] || ''}
                       onChangeText={(t) => setReferences((x) => ({ ...x, [r.res_id]: t }))}
                       placeholder="Ex. : MP261108.0915.B12345"
-                      autoCapitalize="characters"
+                      filtre="reference"
+                      maxLength={50}
                     />
                     <Bouton titre={conteste ? 'J’ai renvoyé l’argent' : 'J’ai remboursé'} icone="checkmark-circle-outline" onPress={() => marquerRembourse(r)} chargement={envoi === r.res_id} />
                   </>

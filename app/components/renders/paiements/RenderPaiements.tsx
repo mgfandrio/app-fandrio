@@ -9,6 +9,7 @@ import { couleurs } from '../../../theme/ocean';
 import { useConfirmDialog } from '../../common/ConfirmDialog';
 import { Skeleton } from '../../common/Skeleton';
 import { Bouton, Carte, ChampSaisie, EnTete, Texte } from '../../ui';
+import { nomValide } from '../../../utils/saisie';
 
 const OPERATEURS = [
   { id: 2, nom: 'MVola', initiales: 'MV', prefixes: ['034', '038'] },
@@ -76,6 +77,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
       if (!m.numero.trim() || !m.titulaire.trim()) return message('Informations manquantes', `Indiquez le numéro et le titulaire du compte ${o.nom}.`, 'warning');
       const e = erreurNumero(o, m.numero);
       if (e) return message('Numéro invalide', e, 'warning');
+      if (!nomValide(m.titulaire)) return message('Titulaire incorrect', `Le nom du titulaire du compte ${o.nom} doit contenir au moins 2 lettres.`, 'warning');
     }
     setEnvoi(true);
     try {
@@ -86,7 +88,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
         setInitial(JSON.stringify(modes));
         message('Modes de paiement enregistrés', 'Vos clients voient maintenant ces moyens de paiement.', 'success');
       } else {
-        message('Enregistrement impossible', r?.message || 'Une erreur est survenue.');
+        message('Enregistrement impossible', r?.message || 'Les modes de paiement n’ont pas été enregistrés. Vérifiez votre connexion et réessayez.');
       }
     } finally {
       setEnvoi(false);
@@ -158,7 +160,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
                         />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <ChampSaisie libelle="Titulaire" value={m.titulaire} onChangeText={(t) => maj(o.id, { titulaire: t })} placeholder="Nom du compte" autoCapitalize="words" />
+                        <ChampSaisie libelle="Titulaire" value={m.titulaire} onChangeText={(t) => maj(o.id, { titulaire: t })} placeholder="Nom du compte" filtre="nom" maxLength={100} />
                       </View>
                     </View>
                   )}

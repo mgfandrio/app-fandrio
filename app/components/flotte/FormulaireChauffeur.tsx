@@ -6,7 +6,8 @@ import { Bouton, ChampSaisie, Texte } from '../ui';
 import { couleurs } from '../../theme/ocean';
 import { Choix, compagnieIdCourante, EcranFormulaire, Libelle, LigneInterrupteur } from './communs';
 
-import { saisirTelephone } from '../../utils/telephone';
+import { MESSAGE_TELEPHONE, telephoneValide } from '../../utils/telephone';
+import { nomValide } from '../../utils/saisie';
 interface Props {
   visible: boolean;
   /** Chauffeur à modifier ; absent = ajout. */
@@ -73,11 +74,16 @@ export function FormulaireChauffeur({ visible, chauffeurId, onClose, onSuccess }
   }, [visible, chauffeurId]);
 
   const ageNum = parseInt(age, 10) || 0;
-  const erreurAge = age && ageNum < 18 ? 'Le chauffeur doit avoir au moins 18 ans.' : undefined;
+  const erreurAge = age && ageNum < 18 ? 'Le chauffeur doit avoir au moins 18 ans.' : age && ageNum > 70 ? 'L’âge maximum est 70 ans.' : undefined;
+  const cinChiffres = cin.replace(/\D/g, '');
 
   const enregistrer = async () => {
     if (!prenom.trim() || !nom.trim() || !cin.trim() || !age || !telephone.trim()) return message('Formulaire incomplet', 'Remplissez le prénom, le nom, le CIN, l’âge et le téléphone.', 'warning');
-    if (ageNum < 18) return message('Âge invalide', 'Le chauffeur doit avoir au moins 18 ans.', 'warning');
+    if (!nomValide(prenom)) return message('Prénom trop court', 'Le prénom doit contenir au moins 2 lettres.', 'warning');
+    if (!nomValide(nom)) return message('Nom trop court', 'Le nom doit contenir au moins 2 lettres.', 'warning');
+    if (cinChiffres.length !== 12) return message('Numéro de CIN incorrect', 'Le numéro de CIN doit contenir 12 chiffres.', 'warning');
+    if (ageNum < 18 || ageNum > 70) return message('Âge incorrect', 'L’âge du chauffeur doit être compris entre 18 et 70 ans.', 'warning');
+    if (!telephoneValide(telephone)) return message('Numéro de téléphone incorrect', MESSAGE_TELEPHONE, 'warning');
     const comp_id = await compagnieIdCourante();
     if (!comp_id) return message('Compte incomplet', 'Votre compte n’est rattaché à aucune compagnie.');
     const data: any = {
@@ -90,12 +96,12 @@ export function FormulaireChauffeur({ visible, chauffeurId, onClose, onSuccess }
       comp_id,
     };
     // En modification, le CIN n'est envoyé que s'il change (règle d'unicité)
-    if (!edition || cin.trim() !== cinInitial) data.chauff_cin = cin.trim();
+    if (!edition || cin.trim() !== cinInitial) data.chauff_cin = cinChiffres;
     setEnvoi(true);
     try {
       const r: any = edition ? await chauffeurService.modifierChauffeur(chauffeurId!, data) : await chauffeurService.ajouterChauffeur(data);
       if (r?.statut === false) {
-        message(edition ? 'Modification impossible' : 'Ajout impossible', r.message || 'Une erreur est survenue.');
+        message(edition ? 'Modification impossible' : 'Ajout impossible', r.message || 'Le chauffeur n’a pas été enregistré. Réessayez dans un instant.');
       } else {
         message(edition ? 'Chauffeur modifié' : 'Chauffeur ajouté', edition ? 'Les modifications sont enregistrées.' : 'Vous pouvez maintenant l’attribuer à un véhicule.', 'success', () => {
           onSuccess?.();
@@ -103,8 +109,9 @@ export function FormulaireChauffeur({ visible, chauffeurId, onClose, onSuccess }
         });
       }
     } catch (e: any) {
-      const detail = e?.errors ? Object.values(e.errors).flat().join('\n') : e?.message;
-      message(edition ? 'Modification impossible' : 'Ajout impossible', detail || 'Une erreur est survenue.');
+      const champs = e?.erreurs ?? e?.errors;
+      const detail = champs && Object.keys(champs).length ? Object.values(champs).flat().join('\n') : e?.message;
+      message(edition ? 'Modification impossible' : 'Ajout impossible', detail || 'Le chauffeur n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
     } finally {
       setEnvoi(false);
     }
@@ -124,7 +131,7 @@ export function FormulaireChauffeur({ visible, chauffeurId, onClose, onSuccess }
           onSuccess?.();
           onClose();
         } catch (e: any) {
-          message('Suppression impossible', e?.message || 'Une erreur est survenue.');
+          message('Suppression impossible', e?.message || 'Le chauffeur n’a pas été supprimé. Réessayez dans un instant.');
         }
       },
       onCancel: () => {},
@@ -142,21 +149,21 @@ export function FormulaireChauffeur({ visible, chauffeurId, onClose, onSuccess }
     >
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle="Prénom" value={prenom} onChangeText={setPrenom} autoCapitalize="words" />
+          <ChampSaisie libelle="Prénom" value={prenom} onChangeText={setPrenom} filtre="nom" maxLength={60} />
         </View>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} autoCapitalize="words" />
+          <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} filtre="nom" maxLength={60} />
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 2 }}>
-          <ChampSaisie libelle="N° CIN" value={cin} onChangeText={setCin} keyboardType="number-pad" placeholder="101 211 345 678" />
+          <ChampSaisie libelle="N° CIN" value={cin} onChangeText={setCin} filtre="chiffres" maxLength={12} placeholder="101211345678" erreur={cin && cinChiffres.length !== 12 ? `12 chiffres (${cinChiffres.length} saisis).` : undefined} />
         </View>
         <View style={{ flex: 1 }}>
           <ChampSaisie libelle="Âge" value={age} onChangeText={(t) => setAge(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" erreur={erreurAge} />
         </View>
       </View>
-      <ChampSaisie libelle="Téléphone" value={telephone} onChangeText={(t) => setTelephone(saisirTelephone(t))} maxLength={10} keyboardType="number-pad" placeholder="034 12 345 67" icone="call-outline" />
+      <ChampSaisie libelle="Téléphone" value={telephone} onChangeText={setTelephone} filtre="telephone" keyboardType="number-pad" placeholder="034 12 345 67" icone="call-outline" />
 
       <View style={{ gap: 6 }}>
         <Libelle>Catégorie de permis</Libelle>

@@ -42,6 +42,50 @@ apiClient.interceptors.request.use(
   }
 );
 
+/** Messages français par code HTTP quand l'API n'en donne pas de lisible. */
+const MESSAGES_STATUT: Record<number, string> = {
+  401: 'Votre session a expiré. Reconnectez-vous.',
+  403: 'Vous n\'avez pas accès à cette action.',
+  404: 'Élément introuvable : il a peut-être été supprimé. Actualisez la page.',
+  408: 'Le serveur met trop de temps à répondre. Réessayez dans un instant.',
+  413: 'Le fichier est trop lourd. Choisissez une image plus petite (5 Mo maximum).',
+  419: 'Votre session a expiré. Reconnectez-vous.',
+  429: 'Trop d\'essais d\'affilée. Patientez une minute, puis réessayez.',
+};
+
+/** Textes techniques (anglais du framework, SQL…) qu'il ne faut jamais montrer tels quels. */
+const TEXTE_TECHNIQUE = /unauthenticated|too many attempts|server error|no query results|sqlstate|exception|undefined|call to |stack trace|route \[/i;
+
+/** Premier message d'erreur de champ (validation 422), quelle que soit la clé utilisée. */
+function premierMessageChamp(erreurs: any): string | undefined {
+  if (!erreurs || typeof erreurs !== 'object') return undefined;
+  for (const v of Object.values(erreurs)) {
+    const m = Array.isArray(v) ? v[0] : v;
+    if (typeof m === 'string' && m.trim()) return m;
+  }
+  return undefined;
+}
+
+/** Transforme une réponse d'erreur de l'API en un message clair pour l'utilisateur. */
+export function messageDepuisReponse(status: number, data: any): string {
+  const erreurs = data?.erreurs ?? data?.errors;
+  const brut: string | undefined = typeof data?.message === 'string' ? data.message.trim() : undefined;
+  if (status >= 500) {
+    // L'API filtre déjà ses messages techniques : une phrase française lisible est gardée
+    return brut && !TEXTE_TECHNIQUE.test(brut)
+      ? brut
+      : 'Le serveur a rencontré un problème. Réessayez dans un instant ; si cela continue, contactez FANDRIO.';
+  }
+  if (status === 422) {
+    const champ = premierMessageChamp(erreurs);
+    if (champ && (!brut || /donn[ée]es invalides|given data was invalid|validation/i.test(brut))) return champ;
+  }
+  if (brut && !TEXTE_TECHNIQUE.test(brut)) return brut;
+  return MESSAGES_STATUT[status] ?? premierMessageChamp(erreurs) ?? 'L\'action n\'a pas abouti. Réessayez dans un instant.';
+}
+
+let redirectionSessionEnCours = false;
+
 // Intercepteur de réponse pour gérer les erreurs
 apiClient.interceptors.response.use(
   (response) => {
@@ -79,21 +123,33 @@ apiClient.interceptors.response.use(
       }
       const isRefreshEndpoint = requestUrl.includes('/api/rafraichir-token');
 
-      if (status === 401 && !isRefreshEndpoint) {
+      const avaitUneSession = !!(await SecureStore.getItemAsync('fandrioToken').catch(() => null));
+      if (status === 401 && !isRefreshEndpoint && avaitUneSession) {
         try {
           await SecureStore.deleteItemAsync('fandrioToken');
           await SecureStore.deleteItemAsync('fandrioUser');
-          // Rediriger vers la page de connexion si nécessaire
-          console.warn('Session expirée');
         } catch (e) {
           console.warn('Erreur lors de la suppression du token:', e);
         }
+        // Session expirée : retour à la connexion (une seule fois, même si plusieurs requêtes échouent)
+        if (!redirectionSessionEnCours) {
+          redirectionSessionEnCours = true;
+          try { router.replace('/screens/authentification/loginScreen'); } catch {}
+          setTimeout(() => { redirectionSessionEnCours = false; }, 3000);
+        }
       }
 
+      const message = status === 401 && avaitUneSession && !isRefreshEndpoint
+        ? MESSAGES_STATUT[401]
+        : messageDepuisReponse(status, data);
+      const erreurs = data?.erreurs ?? data?.errors ?? {};
       return Promise.reject({
-        message: data?.message || 'Une erreur est survenue',
-        erreurs: data?.erreurs || {},
+        message,
+        erreurs,
+        errors: erreurs,
         status,
+        // Compatibilité : beaucoup d'écrans lisent encore error.response.data.message
+        response: { status, data: { ...(typeof data === 'object' && data ? data : {}), message, erreurs } },
       });
     } else if (error.request) {
       // Pas de réponse du serveur (timeout / coupure pendant la requête)
@@ -132,7 +188,7 @@ export const handleApiResponse = <T>(response: any): ApiResponse<T> => {
 export const handleApiError = (error: any): ApiError => {
   return {
     statut: false,
-    message: error.message || 'Une erreur est survenue',
+    message: error.message || 'L\'action n\'a pas abouti. Réessayez dans un instant.',
     erreurs: error.erreurs || {},
   };
 };

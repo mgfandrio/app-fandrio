@@ -25,8 +25,10 @@ import {
     LegendePlan, Pastille, PlanSieges, Texte,
 } from '@/app/components/ui';
 import { couleurs, dateLocaleISO, formatAriary } from '@/app/theme/ocean';
+import { FeuillePaiementDirect, ResultatPaiementDirect } from '@/app/components/paiement/FeuillePaiementDirect';
 
 import { MESSAGE_TELEPHONE, saisirTelephone, telephoneValide } from '../../../../utils/telephone';
+import { ageDepuis, isoVersDate, nomValide } from '../../../../utils/saisie';
 /*
  * Parcours de réservation (étapes internes) :
  *   1 Itinéraire  2 Voyage  3 Sièges  4 Voyageurs  5 Paiement  6 Paiement envoyé
@@ -94,6 +96,8 @@ export default function ReserverScreen() {
     // 100 = tout payer maintenant, 50 = la moitié (le reste au guichet le jour du voyage)
     const [partPayee, setPartPayee] = useState<50 | 100>(100);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
+    // Paiement direct (FANDRIO encaisse via l'API de l'opérateur) : pas de référence à saisir
+    const [showPaiementDirect, setShowPaiementDirect] = useState(false);
     const [copiedField, setCopiedField] = useState<string | null>(null);
     const [transactionRef, setTransactionRef] = useState('');
     const [transactionRefError, setTransactionRefError] = useState<string | null>(null);
@@ -244,6 +248,7 @@ export default function ReserverScreen() {
     /** Délai dépassé : on libère tout de suite les sièges et on affiche l'écran « délai écoulé ». */
     const surExpiration = async () => {
         setShowPaymentModal(false);
+        setShowPaiementDirect(false);
         setExpiree(true);
         await clearPendingReservation();
         if (reservationResult?.res_id) {
@@ -405,7 +410,41 @@ export default function ReserverScreen() {
             alerte('Mode de paiement', 'Choisissez un mode de paiement.');
             return;
         }
-        setShowPaymentModal(true);
+        if (paymentMode.automatique) setShowPaiementDirect(true);
+        else setShowPaymentModal(true);
+    };
+
+    /** Demande envoyée au téléphone : les sièges sont gardés jusqu'à la fin du délai de validation. */
+    const surPaiementDirectEnAttente = (expireLe: string | null) => {
+        if (!expireLe) return;
+        setReservationResult((r: any) => {
+            const actuelle = r?.date_limite_paiement ? new Date(r.date_limite_paiement).getTime() : 0;
+            return new Date(expireLe).getTime() > actuelle ? { ...r, date_limite_paiement: expireLe } : r;
+        });
+    };
+
+    /** Paiement direct reçu : le billet est confirmé tout de suite. */
+    const surPaiementDirectReussi = async (r: ResultatPaiementDirect) => {
+        stopTimer();
+        setShowPaiementDirect(false);
+        await clearPendingReservation();
+        setPaiementEnvoye({ direct: true, montant_paye: r.montant, reste_a_payer: resteAuGuichet, operateur: r.operateur, reference_paiement: r.reference });
+        setCurrentStep(6);
+    };
+
+    /** Payé alors que les sièges venaient d'être libérés : FANDRIO rembourse. */
+    const surPaiementDirectARembourser = async () => {
+        stopTimer();
+        setShowPaiementDirect(false);
+        await clearPendingReservation();
+        showDialog({
+            title: 'Paiement reçu trop tard',
+            message: 'Le délai était dépassé et vos sièges avaient été libérés. FANDRIO vous rembourse sur le numéro qui a payé ; vous recevrez une notification.',
+            type: 'info',
+            confirmText: 'OK',
+            onConfirm: () => router.replace(BILLETS),
+            onCancel: () => router.replace(BILLETS),
+        });
     };
 
     const validateTransactionRef = (ref: string): string | null => {
@@ -512,7 +551,13 @@ export default function ReserverScreen() {
         } else if (currentStep === 4) {
             // Nom OU prénom : un seul suffit
             const sansNom = voyageurs.findIndex((v) => !(v.nom || '').trim() && !(v.prenom || '').trim());
+            const nomCourt = voyageurs.findIndex((v) => !nomValide(`${v.nom || ''}${v.prenom || ''}`));
+            const ageFaux = voyageurs.findIndex((v) => v.age !== '' && v.age != null && (Number(v.age) < 1 || Number(v.age) > 120));
+            const cinFaux = voyageurs.findIndex((v) => (v.cin || '') !== '' && !/^\d{12}$/.test(v.cin));
             if (sansNom >= 0) alerte('Nom manquant', `Voyageur ${sansNom + 1} : écrivez son nom ou son prénom (un seul suffit).`);
+            else if (nomCourt >= 0) alerte('Nom trop court', `Voyageur ${nomCourt + 1} : le nom ou le prénom doit contenir au moins 2 lettres.`);
+            else if (ageFaux >= 0) alerte('Âge incorrect', `Voyageur ${ageFaux + 1} : l'âge doit être compris entre 1 et 120 ans. Laissez le champ vide si vous ne le savez pas.`);
+            else if (cinFaux >= 0) alerte('Numéro de CIN incorrect', `Voyageur ${cinFaux + 1} : le numéro de CIN doit contenir 12 chiffres. Laissez le champ vide si le voyageur n'en a pas.`);
             else if (!contact.phone.trim()) alerte('Numéro manquant', "Écrivez le téléphone de contact : le numéro d'un des voyageurs, pour que la compagnie puisse vous joindre.");
             else if (!contact.phone2.trim()) alerte('Numéro manquant', "Écrivez le numéro en cas d'urgence.");
             else if (!telephoneValide(contact.phone) || !telephoneValide(contact.phone2)) alerte('Numéro de téléphone incorrect', MESSAGE_TELEPHONE + " Vérifiez le téléphone de contact et le numéro en cas d'urgence.");
@@ -548,7 +593,11 @@ export default function ReserverScreen() {
         setVoyageurs((prev) => {
             const updated = [...prev];
             updated[index] = coche && utilisateur
-                ? { ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '' }
+                ? {
+                    ...updated[index], moi: true, nom: utilisateur.nom || '', prenom: utilisateur.prenom || '',
+                    // Âge calculé depuis la date de naissance du compte (si connue)
+                    ...(isoVersDate(utilisateur.date_naissance) ? { age: String(ageDepuis(isoVersDate(utilisateur.date_naissance)!)) } : {}),
+                }
                 : { ...updated[index], moi: false };
             return updated;
         });
@@ -799,10 +848,10 @@ export default function ReserverScreen() {
             <View style={{ gap: 6 }}>
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                     <View style={{ flex: 1 }}>
-                        <ChampSaisie libelle="Prénom" value={v.prenom} onChangeText={(val) => updateVoyageur(index, 'prenom', val)} autoCapitalize="words" placeholder="Prénom" />
+                        <ChampSaisie libelle="Prénom" value={v.prenom} onChangeText={(val) => updateVoyageur(index, 'prenom', val)} filtre="nom" maxLength={60} placeholder="Prénom" />
                     </View>
                     <View style={{ flex: 1 }}>
-                        <ChampSaisie libelle="Nom" value={v.nom} onChangeText={(val) => updateVoyageur(index, 'nom', val)} autoCapitalize="words" placeholder="Nom" />
+                        <ChampSaisie libelle="Nom" value={v.nom} onChangeText={(val) => updateVoyageur(index, 'nom', val)} filtre="nom" maxLength={60} placeholder="Nom" />
                     </View>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -815,7 +864,7 @@ export default function ReserverScreen() {
                     <ChampSaisie libelle="Âge" value={v.age ? String(v.age) : ''} onChangeText={(val) => updateVoyageur(index, 'age', val.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="Ex. 25" maxLength={3} />
                 </View>
                 <View style={{ flex: 1 }}>
-                    <ChampSaisie libelle="N° CIN" value={v.cin} onChangeText={(val) => updateVoyageur(index, 'cin', val)} placeholder="Facultatif" keyboardType="number-pad" />
+                    <ChampSaisie libelle="N° CIN" value={v.cin} onChangeText={(val) => updateVoyageur(index, 'cin', val)} placeholder="Facultatif, 12 chiffres" filtre="chiffres" maxLength={12} />
                 </View>
             </View>
         </Carte>
@@ -974,8 +1023,14 @@ export default function ReserverScreen() {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Texte graisse="tresGras" taille={14.5}>{nom}</Texte>
-                                    {!!mode.numero && <Texte graisse="gras" taille={13} couleur={couleurs.encreDouce}>{mode.numero}</Texte>}
-                                    {!!mode.titulaire && <Texte variante="legende">Au nom de {mode.titulaire}</Texte>}
+                                    {mode.automatique ? (
+                                        <Texte graisse="gras" taille={12.5} couleur={couleurs.succes}>Paiement direct · billet prêt aussitôt</Texte>
+                                    ) : (
+                                        <>
+                                            {!!mode.numero && <Texte graisse="gras" taille={13} couleur={couleurs.encreDouce}>{mode.numero}</Texte>}
+                                            {!!mode.titulaire && <Texte variante="legende">Au nom de {mode.titulaire}</Texte>}
+                                        </>
+                                    )}
                                 </View>
                                 <Ionicons name={choisi ? 'radio-button-on' : 'radio-button-off'} size={22} color={choisi ? couleurs.ocean800 : couleurs.grisClair} />
                             </Pressable>
@@ -984,6 +1039,24 @@ export default function ReserverScreen() {
                 </View>
 
                 <AvertissementsPaiement />
+
+                {/* Paiement direct : demande envoyée au téléphone du client */}
+                {paymentMode?.automatique && reservationResult?.res_id && (
+                    <FeuillePaiementDirect
+                        visible={showPaiementDirect}
+                        onClose={() => setShowPaiementDirect(false)}
+                        resId={reservationResult.res_id}
+                        mode={paymentMode}
+                        compagnie={selectedVoyage?.compagnie?.nom || 'la compagnie'}
+                        montant={montantAEnvoyer}
+                        partPayee={partPayee}
+                        resteAuGuichet={resteAuGuichet}
+                        numeroParDefaut={utilisateur?.telephone}
+                        onAttente={surPaiementDirectEnAttente}
+                        onReussi={surPaiementDirectReussi}
+                        onARembourser={surPaiementDirectARembourser}
+                    />
+                )}
 
                 {/* Paiement manuel : numéro, montant, référence */}
                 <FeuilleModale
@@ -1050,9 +1123,8 @@ export default function ReserverScreen() {
                                 setTransactionRef(text);
                                 if (transactionRefError) setTransactionRefError(null);
                             }}
+                            filtre="reference"
                             maxLength={50}
-                            autoCapitalize="characters"
-                            autoCorrect={false}
                             erreur={transactionRefError || undefined}
                         />
                     </ScrollView>
@@ -1091,22 +1163,24 @@ export default function ReserverScreen() {
                     <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: couleurs.succesVif, alignItems: 'center', justifyContent: 'center' }}>
                         <Ionicons name="checkmark" size={42} color={couleurs.surface} />
                     </View>
-                    <Texte variante="titre" taille={24} couleur={couleurs.surface} centre>Paiement envoyé ✓</Texte>
+                    <Texte variante="titre" taille={24} couleur={couleurs.surface} centre>{p.direct ? 'Paiement reçu ✓' : 'Paiement envoyé ✓'}</Texte>
                     <Texte graisse="moyen" taille={14.5} couleur={couleurs.texteSurMarine} centre style={{ lineHeight: 21, maxWidth: 330 }}>
-                        La compagnie vérifie votre paiement. Vous recevrez une notification dès que votre billet est prêt.
+                        {p.direct
+                            ? 'Votre billet est confirmé. Présentez son code QR à l’embarquement.'
+                            : 'La compagnie vérifie votre paiement. Vous recevrez une notification dès que votre billet est prêt.'}
                     </Texte>
                 </View>
 
                 <Carte style={{ gap: 10 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <Ionicons name="shield-checkmark-outline" size={20} color={couleurs.succes} />
-                        <Texte graisse="tresGras" taille={14.5} couleur={couleurs.succes} style={{ flex: 1 }}>Vos places sont gardées</Texte>
+                        <Texte graisse="tresGras" taille={14.5} couleur={couleurs.succes} style={{ flex: 1 }}>{p.direct ? 'Billet confirmé' : 'Vos places sont gardées'}</Texte>
                     </View>
                     {[
                         ['Trajet', `${nomProvince(selectedVoyage?.trajet?.province_depart)} → ${nomProvince(selectedVoyage?.trajet?.province_arrivee)}`],
                         ['Départ', `${selectedVoyage?.date || '—'} · ${String(selectedVoyage?.heure_depart || '—').slice(0, 5)}`],
                         ['Sièges', selectedSeats.join(', ') || '—'],
-                        ['Envoyé', `${formatAriary(montantPaye)} Ar${p.operateur ? ` par ${p.operateur}` : ''}`],
+                        [p.direct ? 'Payé' : 'Envoyé', `${formatAriary(montantPaye)} Ar${p.operateur ? ` par ${p.operateur}` : ''}`],
                         ['Référence', p.reference_paiement || '—'],
                     ].map(([libelle, valeur]) => (
                         <View key={libelle} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
@@ -1127,7 +1201,9 @@ export default function ReserverScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' }}>
                     <Ionicons name="notifications-outline" size={18} color={couleurs.ocean300} />
                     <Texte graisse="moyen" taille={12.5} couleur={couleurs.texteSurMarine} style={{ flex: 1, lineHeight: 18 }}>
-                        Vous pouvez fermer l'application. Votre billet (avec son code QR) apparaîtra dans « Mes billets » dès que la compagnie aura confirmé.
+                        {p.direct
+                            ? 'Votre billet (avec son code QR) est dans « Mes billets ». Paiement sécurisé par FANDRIO.'
+                            : "Vous pouvez fermer l'application. Votre billet (avec son code QR) apparaîtra dans « Mes billets » dès que la compagnie aura confirmé."}
                     </Texte>
                 </View>
             </View>
@@ -1140,7 +1216,7 @@ export default function ReserverScreen() {
     const etapesAffichees = debutAuxSieges ? ['Sièges', 'Voyageurs', 'Paiement'] : ['Trajet', 'Voyage', 'Sièges', 'Voyageurs', 'Paiement'];
     const indexEtape = Math.min(currentStep, 5) - (debutAuxSieges ? 3 : 1);
     const titres: Record<number, string> = {
-        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: 'Paiement envoyé',
+        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: paiementEnvoye?.direct ? 'Paiement reçu' : 'Paiement envoyé',
     };
 
     const piedEtapes = () => {

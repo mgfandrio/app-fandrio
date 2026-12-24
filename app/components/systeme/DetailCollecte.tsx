@@ -57,7 +57,7 @@ function Contenu({ collecteId, onClose, onChange }: Props) {
         try {
           const r: any = await commissionService.confirmerCollecte(collecteId!);
           if (r?.statut === false) {
-            showDialog({ title: 'Confirmation impossible', message: r.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+            showDialog({ title: 'Confirmation impossible', message: r.message || 'Le versement n’a pas été confirmé. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
           } else {
             await charger();
             onChange?.();
@@ -85,7 +85,7 @@ function Contenu({ collecteId, onClose, onChange }: Props) {
       const r: any = await commissionService.refuserCollecte(collecteId!, motif.trim());
       setFeuilleRefus(false);
       if (r?.statut === false) {
-        showDialog({ title: 'Refus impossible', message: r.message || 'Une erreur est survenue. Réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+        showDialog({ title: 'Refus impossible', message: r.message || 'Le refus n’a pas été enregistré. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
       } else {
         setMotif('');
         await charger();
@@ -111,7 +111,7 @@ function Contenu({ collecteId, onClose, onChange }: Props) {
           const r: any = await commissionService.relancerCollecte(collecteId!);
           showDialog({
             title: r?.statut ? 'Relance envoyée' : 'Relance impossible',
-            message: r?.message || (r?.statut ? 'La compagnie a été prévenue.' : 'Une erreur est survenue.'),
+            message: r?.message || (r?.statut ? 'La compagnie a été prévenue.' : 'La relance n’a pas été envoyée. Vérifiez votre connexion et réessayez.'),
             type: r?.statut ? 'success' : 'danger',
             confirmText: 'OK',
             onConfirm: () => {},

@@ -16,7 +16,9 @@ import { useConfirmDialog } from '../../components/common/ConfirmDialog';
 import { Bouton, BoutonIcone, CaseACocher, ChampSaisie, Etapes, Texte } from '../../components/ui';
 import { couleurs } from '../../theme/ocean';
 
-import { saisirTelephone, telephoneValide, MESSAGE_TELEPHONE } from '../../utils/telephone';
+import { telephoneValide, MESSAGE_TELEPHONE } from '../../utils/telephone';
+import { ageDepuis, dateVersIso, emailValide, isoVersDate, isoVersFr, MESSAGE_EMAIL, nomValide } from '../../utils/saisie';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import * as WebBrowser from 'expo-web-browser';
 
 /** Ouvre une page légale du site FANDRIO dans l'application (navigateur intégré). */
@@ -43,6 +45,11 @@ export default function RegisterScreen() {
   const [confirmMotDePasse, setConfirmMotDePasse] = useState('');
   const [acceptConditions, setAcceptConditions] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [choixDate, setChoixDate] = useState(false);
+  const naissance = isoVersDate(dateNaissance);
+  const age = naissance ? ageDepuis(naissance) : null;
+  const aujourdHui = new Date();
+  const dateMin = new Date(aujourdHui.getFullYear() - 120, 0, 1);
 
   // États pour les erreurs
   const [errors, setErrors] = useState({
@@ -67,10 +74,10 @@ export default function RegisterScreen() {
     if (step === 0) {
       // Validation Nom
       if (isEmpty(nom)) {
-        newErrors.nom = 'Le nom est requis';
+        newErrors.nom = 'Écrivez votre nom de famille.';
         isValid = false;
-      } else if (nom.trim().length < 2) {
-        newErrors.nom = 'Le nom doit contenir au moins 2 caractères';
+      } else if (!nomValide(nom)) {
+        newErrors.nom = 'Le nom doit contenir au moins 2 lettres.';
         isValid = false;
       } else {
         newErrors.nom = '';
@@ -78,10 +85,10 @@ export default function RegisterScreen() {
 
       // Validation Prénom
       if (isEmpty(prenom)) {
-        newErrors.prenom = 'Le prénom est requis';
+        newErrors.prenom = 'Écrivez votre prénom.';
         isValid = false;
-      } else if (prenom.trim().length < 2) {
-        newErrors.prenom = 'Le prénom doit contenir au moins 2 caractères';
+      } else if (!nomValide(prenom)) {
+        newErrors.prenom = 'Le prénom doit contenir au moins 2 lettres.';
         isValid = false;
       } else {
         newErrors.prenom = '';
@@ -89,12 +96,11 @@ export default function RegisterScreen() {
 
       // Validation Email
       if (isEmpty(email)) {
-        newErrors.email = "L'email est requis";
+        newErrors.email = 'Écrivez votre adresse e-mail.';
         isValid = false;
       } else {
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-          newErrors.email = "L'email n'est pas valide";
+        if (!emailValide(email)) {
+          newErrors.email = MESSAGE_EMAIL;
           isValid = false;
         } else {
           newErrors.email = '';
@@ -103,7 +109,7 @@ export default function RegisterScreen() {
 
       // Validation Téléphone
       if (isEmpty(telephone)) {
-        newErrors.telephone = 'Le numéro de téléphone est requis';
+        newErrors.telephone = 'Écrivez votre numéro de téléphone (10 chiffres, ex. 034 12 345 67).';
         isValid = false;
       } else if (!telephoneValide(telephone)) {
         newErrors.telephone = MESSAGE_TELEPHONE;
@@ -115,12 +121,11 @@ export default function RegisterScreen() {
     } else if (step === 1) {
       // Validation Date de naissance
       if (isEmpty(dateNaissance)) {
-        newErrors.dateNaissance = 'La date de naissance est requise';
+        newErrors.dateNaissance = 'Touchez le champ pour choisir votre date de naissance.';
         isValid = false;
       } else {
-        const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-        if (!dateRegex.test(dateNaissance)) {
-          newErrors.dateNaissance = 'Le format doit être AAAA-MM-JJ';
+        if (!naissance || naissance > aujourdHui || naissance < dateMin) {
+          newErrors.dateNaissance = 'Cette date de naissance n\'est pas possible. Choisissez-la à nouveau.';
           isValid = false;
         } else {
           newErrors.dateNaissance = '';
@@ -129,10 +134,10 @@ export default function RegisterScreen() {
 
       // Validation Mot de passe
       if (isEmpty(motDePasse)) {
-        newErrors.motDePasse = 'Le mot de passe est requis';
+        newErrors.motDePasse = 'Choisissez un mot de passe.';
         isValid = false;
       } else if (motDePasse.length < 6) {
-        newErrors.motDePasse = 'Le mot de passe doit contenir au moins 6 caractères';
+        newErrors.motDePasse = 'Le mot de passe est trop court : au moins 6 caractères.';
         isValid = false;
       } else {
         newErrors.motDePasse = '';
@@ -140,10 +145,10 @@ export default function RegisterScreen() {
 
       // Validation Confirmation mot de passe
       if (isEmpty(confirmMotDePasse)) {
-        newErrors.confirmMotDePasse = 'La confirmation du mot de passe est requise';
+        newErrors.confirmMotDePasse = 'Retapez le même mot de passe pour le confirmer.';
         isValid = false;
       } else if (motDePasse !== confirmMotDePasse) {
-        newErrors.confirmMotDePasse = 'Les mots de passe ne correspondent pas';
+        newErrors.confirmMotDePasse = 'Les deux mots de passe sont différents. Retapez-le à l\'identique.';
         isValid = false;
       } else {
         newErrors.confirmMotDePasse = '';
@@ -163,8 +168,8 @@ export default function RegisterScreen() {
   const handleRegister = async () => {
     if (!acceptConditions) {
       showDialog({
-        title: 'Erreur',
-        message: 'Veuillez accepter les conditions d\'utilisation',
+        title: 'Conditions d\'utilisation',
+        message: 'Cochez la case pour accepter les conditions d\'utilisation avant de créer votre compte.',
         type: 'warning',
         confirmText: 'OK',
         onConfirm: () => {},
@@ -186,6 +191,7 @@ export default function RegisterScreen() {
           dateNaissance: dateNaissance.trim(),
         },
         {
+          timeout: 20000,
           headers: {
             // Clé lue depuis la configuration (elle était écrite en dur ici)
             'X-API-KEY': config.X_API_KEY,
@@ -194,8 +200,8 @@ export default function RegisterScreen() {
       );
 
       showDialog({
-        title: 'Succès',
-        message: 'Inscription réussie ! Vous allez être redirigé vers la page de connexion.',
+        title: 'Compte créé',
+        message: 'Votre compte est prêt. Connectez-vous avec votre e-mail (ou numéro) et votre mot de passe.',
         type: 'success',
         confirmText: 'OK',
         onConfirm: () => router.push('/screens/authentification/loginScreen'),
@@ -228,9 +234,16 @@ export default function RegisterScreen() {
           const erreurEtape0 = newErrors.nom || newErrors.prenom || newErrors.email || newErrors.telephone;
           setCurrentTab(erreurEtape0 || !erreurEtape1 ? 0 : 1);
         } else {
+          const doublon = /existe déjà/i.test(resp?.data?.message ?? '');
           showDialog({
-            title: 'Erreur',
-            message: resp?.data?.message || 'Erreur lors de l\'inscription',
+            title: doublon ? 'Compte déjà existant' : !resp ? 'Pas de connexion' : 'Inscription impossible',
+            message: doublon
+              ? 'Cet e-mail ou ce numéro de téléphone a déjà un compte FANDRIO. Connectez-vous, ou utilisez un autre e-mail et un autre numéro.'
+              : !resp
+                ? 'Pas de connexion internet. Vérifiez vos données mobiles ou le Wi-Fi, puis réessayez.'
+                : resp.status >= 500
+                  ? 'Le serveur a rencontré un problème. Réessayez dans un instant.'
+                  : resp.data?.message || 'Votre compte n\'a pas pu être créé. Réessayez dans un instant.',
             type: 'danger',
             confirmText: 'OK',
             onConfirm: () => {},
@@ -239,8 +252,8 @@ export default function RegisterScreen() {
         }
       } else {
         showDialog({
-          title: 'Erreur',
-          message: 'Une erreur est survenue',
+          title: 'Inscription impossible',
+          message: 'Votre compte n\'a pas pu être créé. Réessayez dans un instant.',
           type: 'danger',
           confirmText: 'OK',
           onConfirm: () => {},
@@ -263,7 +276,7 @@ export default function RegisterScreen() {
     { icone: 'person-outline', libelle: 'Nom complet', valeur: `${prenom} ${nom}`.trim() },
     { icone: 'mail-outline', libelle: 'Email', valeur: email },
     { icone: 'call-outline', libelle: 'Téléphone', valeur: telephone },
-    { icone: 'calendar-outline', libelle: 'Date de naissance', valeur: dateNaissance },
+    { icone: 'calendar-outline', libelle: 'Date de naissance', valeur: naissance ? `${isoVersFr(dateNaissance)} · ${age} ans` : '' },
   ];
 
   return (
@@ -307,7 +320,8 @@ export default function RegisterScreen() {
                     placeholder="Votre prénom"
                     value={prenom}
                     onChangeText={(text) => { setPrenom(text); clearFieldError('prenom'); }}
-                    autoCapitalize="words"
+                    filtre="nom"
+                    maxLength={60}
                     autoComplete="given-name"
                     erreur={errors.prenom}
                   />
@@ -318,7 +332,8 @@ export default function RegisterScreen() {
                     placeholder="Votre nom"
                     value={nom}
                     onChangeText={(text) => { setNom(text); clearFieldError('nom'); }}
-                    autoCapitalize="words"
+                    filtre="nom"
+                    maxLength={60}
                     autoComplete="family-name"
                     erreur={errors.nom}
                   />
@@ -330,8 +345,7 @@ export default function RegisterScreen() {
                 placeholder="exemple@email.com"
                 value={email}
                 onChangeText={(text) => { setEmail(text); clearFieldError('email'); }}
-                keyboardType="email-address"
-                autoCapitalize="none"
+                filtre="email"
                 autoComplete="email"
                 erreur={errors.email}
                 aide="Vous recevrez vos factures à cette adresse."
@@ -341,9 +355,9 @@ export default function RegisterScreen() {
                 icone="call-outline"
                 placeholder="03X XX XXX XX"
                 value={telephone}
-                onChangeText={(text) => { setTelephone(saisirTelephone(text)); clearFieldError('telephone'); }}
+                onChangeText={(text) => { setTelephone(text); clearFieldError('telephone'); }}
+                filtre="telephone"
                 keyboardType="number-pad"
-                maxLength={10}
                 autoComplete="tel"
                 erreur={errors.telephone}
                 aide="Pour la confirmation de paiement mobile money."
@@ -354,15 +368,44 @@ export default function RegisterScreen() {
           {/* Étape 2 : sécurité */}
           {currentTab === 1 && (
             <View style={{ gap: 14 }}>
-              <ChampSaisie
-                libelle="Date de naissance"
-                icone="calendar-outline"
-                placeholder="AAAA-MM-JJ"
-                value={dateNaissance}
-                onChangeText={(text) => { setDateNaissance(text); clearFieldError('dateNaissance'); }}
-                keyboardType="numbers-and-punctuation"
-                erreur={errors.dateNaissance}
-              />
+              <Pressable
+                onPress={() => setChoixDate(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Choisir la date de naissance"
+              >
+                <View pointerEvents="none">
+                  <ChampSaisie
+                    libelle="Date de naissance"
+                    icone="calendar-outline"
+                    placeholder="Touchez pour choisir"
+                    value={isoVersFr(dateNaissance)}
+                    editable={false}
+                    erreur={errors.dateNaissance}
+                    aide={age !== null ? `Vous avez ${age} ans.` : 'Choisissez le jour, le mois et l\'année.'}
+                  />
+                </View>
+              </Pressable>
+              {choixDate && (
+                <DateTimePicker
+                  value={naissance ?? new Date(aujourdHui.getFullYear() - 25, 0, 1)}
+                  mode="date"
+                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                  maximumDate={aujourdHui}
+                  minimumDate={dateMin}
+                  locale="fr-FR"
+                  onChange={(event, date) => {
+                    if (Platform.OS !== 'ios') setChoixDate(false);
+                    if (event.type === 'set' && date) {
+                      setDateNaissance(dateVersIso(date));
+                      clearFieldError('dateNaissance');
+                    }
+                    if (event.type === 'dismissed') setChoixDate(false);
+                  }}
+                />
+              )}
+              {choixDate && Platform.OS === 'ios' && (
+                <Bouton titre="Valider la date" onPress={() => { if (!dateNaissance) setDateNaissance(dateVersIso(naissance ?? new Date(aujourdHui.getFullYear() - 25, 0, 1))); setChoixDate(false); clearFieldError('dateNaissance'); }} />
+              )}
               <ChampSaisie
                 libelle="Mot de passe"
                 icone="lock-closed-outline"

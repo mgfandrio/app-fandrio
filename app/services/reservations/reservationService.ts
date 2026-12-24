@@ -68,6 +68,21 @@ export const reservationService = {
     },
 
     /**
+     * Paiement direct (passerelle FANDRIO) : envoie la demande de paiement sur le
+     * téléphone du client, qui valide avec son code secret. Réponse : { reference, statut, expire_le, ... }.
+     */
+    payerMobile: async (resId: number, data: { type_paie_id: number; numero: string; part_payee: 50 | 100 }) => {
+        const response = await apiClient.post(`/api/client/reservation/${resId}/payer-mobile`, data);
+        return response.data;
+    },
+
+    /** État d'un paiement direct : en_attente | reussie | echouee | expiree | a_rembourser. */
+    etatPaiementMobile: async (reference: string) => {
+        const response = await apiClient.get(`/api/client/paiements/${encodeURIComponent(reference)}`);
+        return response.data;
+    },
+
+    /**
      * Récupère la facture/ticket (Étape 6)
      */
     obtenirFacture: async (resId: number) => {

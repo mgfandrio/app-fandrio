@@ -177,7 +177,7 @@ export const reservationAdminService = {
     } catch (error: any) {
       const data = error.response?.data;
       const premiereErreur = data?.errors ? (Object.values(data.errors)[0] as string[])?.[0] : null;
-      return { statut: false, message: premiereErreur || data?.message || 'Erreur réseau : la vente n’a pas été enregistrée.' };
+      return { statut: false, message: premiereErreur || data?.message || error?.message || 'Erreur réseau : la vente n’a pas été enregistrée.' };
     }
   },
 

@@ -278,6 +278,7 @@ export const RenderVerifications = ({
             value={motif}
             onChangeText={setMotif}
             placeholder="Ex. : aucun paiement reçu avec cette référence"
+            maxLength={300}
             multiline
             style={{ minHeight: 80, textAlignVertical: 'top' }}
             aide="Le client verra ce motif dans l’application."

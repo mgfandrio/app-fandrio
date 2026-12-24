@@ -410,8 +410,8 @@ export function RenderPortefeuille() {
             value={reference}
             onChangeText={setReference}
             placeholder="Ex. : MP261129.1015.A12345"
-            autoCapitalize="characters"
-            autoCorrect={false}
+            filtre="reference"
+            maxLength={50}
             aide="FANDRIO compare cette référence avec l’argent reçu."
           />
         </View>

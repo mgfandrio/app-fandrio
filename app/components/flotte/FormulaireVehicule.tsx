@@ -125,7 +125,7 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
     try {
       const r: any = edition ? await voitureService.modifierVoiture(voitureId!, data) : await voitureService.ajouterVoiture(data);
       if (r?.statut === false) {
-        message(edition ? 'Modification impossible' : 'Ajout impossible', r.message || 'Une erreur est survenue.');
+        message(edition ? 'Modification impossible' : 'Ajout impossible', r.message || 'Le véhicule n’a pas été enregistré. Réessayez dans un instant.');
       } else {
         message(edition ? 'Véhicule modifié' : 'Véhicule ajouté', edition ? 'Les modifications sont enregistrées.' : 'Un plan de sièges standard a été créé pour ce véhicule.', 'success', () => {
           onSuccess?.();
@@ -133,8 +133,9 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
         });
       }
     } catch (e: any) {
-      const detail = e?.errors ? Object.values(e.errors).flat().join('\n') : e?.message;
-      message(edition ? 'Modification impossible' : 'Ajout impossible', detail || 'Une erreur est survenue.');
+      const champs = e?.erreurs ?? e?.errors;
+      const detail = champs && Object.keys(champs).length ? Object.values(champs).flat().join('\n') : e?.message;
+      message(edition ? 'Modification impossible' : 'Ajout impossible', detail || 'Le véhicule n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
     } finally {
       setEnvoi(false);
     }
@@ -157,13 +158,13 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
     >
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle="Marque" value={marque} onChangeText={setMarque} placeholder="Mercedes" autoCapitalize="words" />
+          <ChampSaisie libelle="Marque" value={marque} onChangeText={setMarque} placeholder="Mercedes" autoCapitalize="words" maxLength={50} />
         </View>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle="Modèle" value={modele} onChangeText={setModele} placeholder="Sprinter" autoCapitalize="words" />
+          <ChampSaisie libelle="Modèle" value={modele} onChangeText={setModele} placeholder="Sprinter" autoCapitalize="words" maxLength={50} />
         </View>
       </View>
-      <ChampSaisie libelle="Immatriculation" value={matricule} onChangeText={setMatricule} placeholder="1234 TBA" autoCapitalize="characters" />
+      <ChampSaisie libelle="Immatriculation" value={matricule} onChangeText={(t) => setMatricule(t.replace(/[^A-Za-z0-9 -]/g, '').toUpperCase())} placeholder="1234 TBA" autoCapitalize="characters" autoCorrect={false} maxLength={10} />
 
       <View style={{ gap: 6 }}>
         <Libelle>Nombre de places passagers</Libelle>
@@ -203,7 +204,7 @@ export function FormulaireVehicule({ visible, voitureId, onClose, onSuccess }: P
           />
           {modePart === '1' ? (
             <>
-              <ChampSaisie libelle="Pourcentage pris sur chaque place vendue (%)" value={taux} onChangeText={(t) => setTaux(t.replace(/[^\d.,]/g, '').slice(0, 5))} placeholder="Ex. : 10" keyboardType="decimal-pad" aide={edition ? 'Un nouveau pourcentage s’applique aux voyages pas encore partis.' : 'Calculé après la commission FANDRIO de 5 % sur les ventes en ligne.'} />
+              <ChampSaisie libelle="Pourcentage pris sur chaque place vendue (%)" value={taux} onChangeText={setTaux} filtre="decimal" maxLength={5} placeholder="Ex. : 10" aide={edition ? 'Un nouveau pourcentage s’applique aux voyages pas encore partis.' : 'Calculé après la commission FANDRIO de 5 % sur les ventes en ligne.'} />
               {taux.trim() !== '' && !Number.isNaN(Number(taux.replace(',', '.'))) && (
                 <Texte graisse="moyen" taille={12} couleur={couleurs.encreDouce}>
                   Exemple, siège à 25 000 Ar vendu au guichet : compagnie {Math.round((25000 * Number(taux.replace(',', '.'))) / 100).toLocaleString('fr-FR')} Ar, chauffeur {(25000 - Math.round((25000 * Number(taux.replace(',', '.'))) / 100)).toLocaleString('fr-FR')} Ar.

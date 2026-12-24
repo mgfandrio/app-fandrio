@@ -225,9 +225,11 @@ export default function DashboardCompagnie() {
           if (response.statut) {
             setCompagnieLogo(null);
             await majUtilisateur((u) => ({ ...u, compagnie: u.compagnie ? { ...u.compagnie, logo: null } : u.compagnie }));
+          } else {
+            message('Logo non retiré', (response as any)?.message || 'Le logo n’a pas été retiré. Réessayez dans un instant.');
           }
-        } catch {
-          message('Logo non retiré', 'Erreur lors de la suppression du logo.');
+        } catch (e: any) {
+          message('Logo non retiré', e?.message || 'Le logo n’a pas été retiré. Vérifiez votre connexion et réessayez.');
         } finally {
           setLogoUploading(false);
         }

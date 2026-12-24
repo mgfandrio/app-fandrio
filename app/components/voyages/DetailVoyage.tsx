@@ -153,10 +153,10 @@ function DetailVoyageContenu({ visible, voyageId, apercu, onClose, onModifier, o
         onChange?.();
         await tout();
       } else {
-        message('Action impossible', r?.message || 'Une erreur est survenue.');
+        message('Action impossible', r?.message || 'Le voyage n’a pas été modifié. Réessayez dans un instant.');
       }
     } catch (e: any) {
-      message('Action impossible', e?.message || 'Une erreur est survenue.');
+      message('Action impossible', e?.message || 'Le voyage n’a pas été modifié. Vérifiez votre connexion et réessayez.');
     } finally {
       setOccupe(false);
     }

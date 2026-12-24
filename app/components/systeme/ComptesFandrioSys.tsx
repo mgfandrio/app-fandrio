@@ -112,7 +112,7 @@ export function ComptesFandrioSys({ onRetour }: { onRetour: () => void }) {
       );
       if (r?.statut === false) {
         const detail = r?.erreurs && Object.keys(r.erreurs).length ? Object.values(r.erreurs).flat().join('\n') : r?.message;
-        message('Enregistrement impossible', detail || 'Une erreur est survenue. Vérifiez votre connexion et réessayez.');
+        message('Enregistrement impossible', detail || 'Le compte n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
         return false;
       }
       const d: any = donnees(r);
@@ -260,7 +260,8 @@ export function ComptesFandrioSys({ onRetour }: { onRetour: () => void }) {
             icone="person-outline"
             value={titulaire}
             onChangeText={(t) => { setTitulaire(t); setErreurs((x) => ({ ...x, titulaire: undefined })); }}
-            autoCapitalize="words"
+            filtre="nom"
+            maxLength={100}
             placeholder="Nom affiché lors de l’envoi"
             aide="Le nom que la compagnie verra au moment d’envoyer l’argent."
             erreur={erreurs.titulaire}

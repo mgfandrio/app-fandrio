@@ -14,7 +14,8 @@ import type { GrillePlan, SiegePlan } from '../ui';
 import { couleurs, formatAriary } from '../../theme/ocean';
 import { dateCourte, dateVoyage, statutValeur, titreJour } from '../../utils/voyageStatut';
 
-import { saisirTelephone } from '../../utils/telephone';
+import { MESSAGE_TELEPHONE, telephoneValide } from '../../utils/telephone';
+import { nomValide } from '../../utils/saisie';
 /**
  * Vente au guichet : un voyageur se présente sur place sans billet.
  * L'agent choisit le voyage, les sièges libres, saisit les noms et encaisse
@@ -170,6 +171,10 @@ export function VenteGuichet({ onClose }: Props) {
       setErreurs(true);
       return;
     }
+    const nomCourt = tries.findIndex((c) => !nomValide(`${fiches[c]?.nom || ''}${fiches[c]?.prenom || ''}`));
+    if (nomCourt >= 0) return alerte('Nom trop court', `Siège ${tries[nomCourt]} : le nom ou le prénom doit contenir au moins 2 lettres.`);
+    const telFaux = tries.findIndex((c) => (fiches[c]?.telephone || '').trim() !== '' && !telephoneValide(fiches[c].telephone));
+    if (telFaux >= 0) return alerte('Numéro de téléphone incorrect', `Siège ${tries[telFaux]} : ${MESSAGE_TELEPHONE} Laissez le champ vide si le voyageur n’en donne pas.`);
     showDialog({
       title: `Encaisser ${formatAriary(aEncaisser)} Ar ?`,
       message: `${selection.length} place${selection.length > 1 ? 's' : ''} (n° ${tries.join(', ')}) pour ${trajet}, ${quand}, en espèces.${moitie ? ` Moitié payée maintenant : il restera ${formatAriary(resteApres)} Ar à encaisser avant l’embarquement.` : ''} Le billet sera confirmé immédiatement.`,
@@ -205,7 +210,7 @@ export function VenteGuichet({ onClose }: Props) {
           setEtape('sieges');
           chargerPlan(voyage.id);
         }
-        alerte('Vente non enregistrée', r?.message || 'Une erreur est survenue. Aucun paiement n’a été enregistré.');
+        alerte('Vente non enregistrée', r?.message || 'La vente n’a pas abouti : aucun paiement n’a été enregistré. Vérifiez votre connexion et réessayez.');
       }
     } finally {
       setEnvoi(false);
@@ -330,14 +335,14 @@ export function VenteGuichet({ onClose }: Props) {
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Nom" value={f.nom} onChangeText={(t) => majFiche(code, 'nom', t)} autoCapitalize="words" erreur={manque ? 'Nom ou prénom' : undefined} />
+                <ChampSaisie libelle="Nom" value={f.nom} onChangeText={(t) => majFiche(code, 'nom', t)} filtre="nom" maxLength={60} erreur={manque ? 'Nom ou prénom' : undefined} />
               </View>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Prénom" value={f.prenom} onChangeText={(t) => majFiche(code, 'prenom', t)} autoCapitalize="words" erreur={manque ? 'Nom ou prénom' : undefined} />
+                <ChampSaisie libelle="Prénom" value={f.prenom} onChangeText={(t) => majFiche(code, 'prenom', t)} filtre="nom" maxLength={60} erreur={manque ? 'Nom ou prénom' : undefined} />
               </View>
             </View>
             <Texte graisse="moyen" taille={12} couleur={manque ? couleurs.danger : couleurs.gris}>Nom ou prénom : un seul suffit.</Texte>
-            <ChampSaisie libelle="Téléphone" placeholder="Facultatif" maxLength={10} keyboardType="number-pad" value={f.telephone} onChangeText={(t) => majFiche(code, 'telephone', saisirTelephone(t))} />
+            <ChampSaisie libelle="Téléphone" placeholder="Facultatif" filtre="telephone" keyboardType="number-pad" value={f.telephone} onChangeText={(t) => majFiche(code, 'telephone', t)} erreur={f.telephone.trim() && f.telephone.length === 10 && !telephoneValide(f.telephone) ? MESSAGE_TELEPHONE : undefined} />
           </Carte>
         );
       })}

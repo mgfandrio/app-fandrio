@@ -125,7 +125,7 @@ class VoitureService {
     } catch (error: any) {
       const data = error.response?.data;
       const premiere = data?.errors ? (Object.values(data.errors)[0] as string[])?.[0] : null;
-      return { statut: false, message: data?.message || premiere || 'Erreur réseau : le plan n’a pas été enregistré.' };
+      return { statut: false, message: data?.message || premiere || error?.message || 'Erreur réseau : le plan n’a pas été enregistré.' };
     }
   }
 

@@ -11,7 +11,8 @@ import { ChampChoix, FeuilleChoix } from '../voyages/FeuilleChoix';
 import { Bouton, Carte, ChampSaisie, EnTete, ModalPleinEcran, Puce, Texte } from '../ui';
 import { couleurs } from '../../theme/ocean';
 
-import { saisirTelephone } from '../../utils/telephone';
+import { MESSAGE_TELEPHONE, telephoneValide } from '../../utils/telephone';
+import { emailValide, MESSAGE_EMAIL } from '../../utils/saisie';
 /**
  * Admin compagnie : informations publiques de sa compagnie, telles que les
  * clients les voient (fiche compagnie) : description, contacts, adresse,
@@ -69,7 +70,8 @@ function InfosCompagnieContenu({ visible, onClose, onEnregistre }: Props) {
 
   const enregistrer = async () => {
     const e: Record<string, string> = {};
-    if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) e.email = 'Adresse e-mail invalide';
+    if (email.trim() && !emailValide(email)) e.email = MESSAGE_EMAIL;
+    if (telephone.trim() && !telephoneValide(telephone)) e.telephone = MESSAGE_TELEPHONE;
     if (desservies.length === 0) e.provinces = 'Choisissez au moins une province';
     setErreurs(e);
     if (Object.keys(e).length) return;
@@ -88,7 +90,7 @@ function InfosCompagnieContenu({ visible, onClose, onEnregistre }: Props) {
         onEnregistre?.();
         showDialog({ title: 'C’est enregistré', message: 'Les clients voient désormais ces informations sur la fiche de votre compagnie.', type: 'success', confirmText: 'OK', onConfirm: onClose, onCancel: onClose });
       } else {
-        showDialog({ title: 'Enregistrement impossible', message: r?.message || 'Une erreur est survenue.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
+        showDialog({ title: 'Enregistrement impossible', message: r?.message || 'Les informations n’ont pas été enregistrées. Vérifiez votre connexion et réessayez.', type: 'danger', confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
       }
     } finally {
       setEnvoi(false);
@@ -127,9 +129,9 @@ function InfosCompagnieContenu({ visible, onClose, onEnregistre }: Props) {
                   maxLength={2000}
                   style={{ minHeight: 96, textAlignVertical: 'top' }}
                 />
-                <ChampSaisie libelle="Téléphone" icone="call-outline" maxLength={10} keyboardType="number-pad" value={telephone} onChangeText={(t) => setTelephone(saisirTelephone(t))} placeholder="034 00 000 00" />
-                <ChampSaisie libelle="E-mail" icone="mail-outline" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} erreur={erreurs.email} placeholder="contact@compagnie.mg" />
-                <ChampSaisie libelle="Adresse de la gare / du bureau" icone="location-outline" value={adresse} onChangeText={setAdresse} placeholder="Ex. : Gare routière d’Ampasampito" />
+                <ChampSaisie libelle="Téléphone" icone="call-outline" filtre="telephone" keyboardType="number-pad" value={telephone} onChangeText={setTelephone} erreur={erreurs.telephone} placeholder="034 00 000 00" />
+                <ChampSaisie libelle="E-mail" icone="mail-outline" filtre="email" value={email} onChangeText={setEmail} erreur={erreurs.email} placeholder="contact@compagnie.mg" />
+                <ChampSaisie libelle="Adresse de la gare / du bureau" icone="location-outline" value={adresse} onChangeText={setAdresse} maxLength={255} placeholder="Ex. : Gare routière d’Ampasampito" />
                 <ChampChoix libelle="Ville principale" icone="business-outline" titre={nomProvince(localisation) || undefined} placeholder="Choisir une ville" onPress={() => setChoixVille(true)} />
               </Carte>
 

@@ -3,6 +3,7 @@ import { TextInput, TextInputProps, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { couleurs, polices } from '../../theme/ocean';
 import { Texte } from './Texte';
+import { CLAVIER_DU_FILTRE, FiltreSaisie, filtrerSaisie } from '../../utils/saisie';
 
 export interface ChampSaisieProps extends TextInputProps {
   libelle: string;
@@ -18,11 +19,16 @@ export interface ChampSaisieProps extends TextInputProps {
   obligatoire?: boolean;
   /** Ajoute un bouton œil pour afficher le mot de passe. */
   motDePasse?: boolean;
+  /**
+   * N'accepte que les caractères utiles au champ (frappe et collage) et choisit le bon clavier :
+   * chiffres, nom (pas de chiffres), téléphone (10 chiffres), référence, décimal, e-mail.
+   */
+  filtre?: FiltreSaisie;
 }
 
 /** Champ de formulaire avec libellé, état focus, aide et erreur. */
 export const ChampSaisie = forwardRef<TextInput, ChampSaisieProps>(function ChampSaisie(
-  { libelle, icone, prefixe, suffixe, aide, erreur, obligatoire, motDePasse, onFocus, onBlur, style, ...reste },
+  { libelle, icone, prefixe, suffixe, aide, erreur, obligatoire, motDePasse, filtre, onFocus, onBlur, onChangeText, style, ...reste },
   ref
 ) {
   const [focus, setFocus] = useState(false);
@@ -74,7 +80,10 @@ export const ChampSaisie = forwardRef<TextInput, ChampSaisieProps>(function Cham
             onBlur?.(e);
           }}
           style={[{ flex: 1, minWidth: 0, fontFamily: polices.moyen, fontSize: 15, color: couleurs.encre, paddingVertical: 12 }, style]}
+          {...(filtre ? CLAVIER_DU_FILTRE[filtre] : null)}
+          {...(motDePasse ? { autoCapitalize: 'none' as const, autoCorrect: false } : null)}
           {...reste}
+          onChangeText={onChangeText ? (t) => onChangeText(filtre ? filtrerSaisie(filtre, t) : t) : undefined}
         />
         {!!suffixe && (
           <Texte graisse="gras" taille={13} couleur={couleurs.gris}>

@@ -104,16 +104,19 @@ export const cartesCategorie = {
     fond: '#0A2540', bord: '#2A4A6E', ombre: '#062A4A',
     texte: '#FFFFFF', libelle: '#8FA9C6', secondaire: '#C4D4E6', separateur: '#2A4A6E',
     badgeFond: 'rgba(255,255,255,0.14)', badgeTexte: '#FFFFFF', prix: '#FFFFFF', accent: '#5FB0F2',
+    degrade: ['#164878', '#0A2540', '#05172A'] as const, motif: 'bus' as const,
   },
   vip: {
     fond: '#C9A24E', bord: '#B48C3A', ombre: '#966E1E',
     texte: '#2A1E05', libelle: '#45330A', secondaire: '#45330A', separateur: '#A8833A',
     badgeFond: '#2A1E05', badgeTexte: '#F1DDA6', prix: '#2A1E05', accent: '#2A1E05',
+    degrade: ['#EBCD86', '#C9A24E', '#A47C2B'] as const, motif: 'star' as const,
   },
   premium: {
     fond: '#5A1428', bord: '#7A2A40', ombre: '#5A1428',
     texte: '#FFFFFF', libelle: '#E3B3BF', secondaire: '#F0D4DB', separateur: '#7A2A40',
     badgeFond: '#F2C9A8', badgeTexte: '#4A0F20', prix: '#F2C9A8', accent: '#F2C9A8',
+    degrade: ['#82243F', '#5A1428', '#380917'] as const, motif: 'diamond' as const,
   },
 } as const;
 

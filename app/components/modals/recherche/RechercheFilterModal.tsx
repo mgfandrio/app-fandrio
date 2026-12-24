@@ -6,7 +6,7 @@ import { compagnieService } from '@/app/services/compagnies/compagnieService';
 import { voyageService } from '@/app/services/voyages/voyageService';
 import { SearchableDropdown } from '@/app/components/common';
 import { Bouton, ChampSaisie, FeuilleModale, Puce, Texte } from '@/app/components/ui';
-import { couleurs } from '@/app/theme/ocean';
+import { couleurs, paletteCategorie } from '@/app/theme/ocean';
 import { CalendrierDates } from '@/app/components/voyages/CalendrierDates';
 
 interface RechercheFilterModalProps {
@@ -22,9 +22,18 @@ const FILTRES_VIDES = {
     compagnie_id: '',
     date_exacte: '',
     type_voyage: '',
+    categorie: '',
     prix_max: '',
     places_min: '1'
 };
+
+/** Catégories proposées dans le filtre (couleurs des cartes : marine, bordeaux, or). */
+const CATEGORIES: { label: string; value: '' | 'classique' | 'premium' | 'vip'; icone?: 'bus-outline' | 'diamond-outline' | 'star' }[] = [
+    { label: 'Tous', value: '' },
+    { label: 'Classique', value: 'classique', icone: 'bus-outline' },
+    { label: 'Premium', value: 'premium', icone: 'diamond-outline' },
+    { label: 'VIP', value: 'vip', icone: 'star' },
+];
 
 const JOURS = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -200,6 +209,45 @@ export default function RechercheFilterModal({ visible, onClose, onApply, setLoa
                 />
 
                 <Section titre="Type de voyage">
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                        {CATEGORIES.map((c) => {
+                            const active = searchFilters.categorie === c.value;
+                            const p = c.value ? paletteCategorie(c.value) : null;
+                            return (
+                                <Pressable
+                                    key={c.value || 'toutes'}
+                                    onPress={() => setSearchFilters(f => ({ ...f, categorie: c.value }))}
+                                    accessibilityRole="radio"
+                                    accessibilityState={{ selected: active }}
+                                    accessibilityLabel={c.value ? `Voyages ${c.label}` : 'Tous les types de voyage'}
+                                    style={{
+                                        flex: 1,
+                                        minHeight: 58,
+                                        borderRadius: 14,
+                                        borderTopLeftRadius: 18,
+                                        borderBottomRightRadius: 18,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: 3,
+                                        paddingVertical: 8,
+                                        borderWidth: active ? 2 : 1.5,
+                                        borderColor: active ? (p ? p.accent : couleurs.ocean800) : couleurs.champ,
+                                        backgroundColor: active ? (p ? p.fond : couleurs.ocean800) : couleurs.surface,
+                                    }}
+                                >
+                                    {c.icone && (
+                                        <Ionicons name={c.icone} size={16} color={active ? (p ? p.accent : '#FFFFFF') : (p ? p.bord : couleurs.ocean800)} />
+                                    )}
+                                    <Texte graisse="tresGras" taille={13} couleur={active ? (p ? p.texte : '#FFFFFF') : couleurs.encre}>
+                                        {c.label}
+                                    </Texte>
+                                </Pressable>
+                            );
+                        })}
+                    </View>
+                </Section>
+
+                <Section titre="Moment du départ">
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                         {[
                             { label: 'Tous', value: '', icone: undefined },

@@ -192,7 +192,7 @@ export const genererBilletPdf = async (
         return true;
     } catch (e: any) {
         console.error('Erreur génération PDF billet :', e);
-        Alert.alert('Erreur', 'Impossible de générer le PDF du billet.');
+        Alert.alert('Billet non créé', 'Le PDF du billet n’a pas pu être créé. Réessayez dans un instant ; votre billet reste valable dans l’application.');
         return false;
     }
 };

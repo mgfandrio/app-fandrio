@@ -17,6 +17,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useConfirmDialog } from '../../components/common/ConfirmDialog';
 import PostLoginSplash from '../../components/PostLoginSplash';
+import * as WebBrowser from 'expo-web-browser';
 import { Bouton, CaseACocher, ChampSaisie, Texte } from '../../components/ui';
 import { couleurs } from '../../theme/ocean';
 
@@ -125,6 +126,7 @@ export default function LoginScreen() {
           motDePasse: motDePasse,
         },
         {
+          timeout: 20000,
           headers: {
             'X-API-KEY': config.X_API_KEY,
           },
@@ -177,13 +179,25 @@ export default function LoginScreen() {
     } catch (error) {
       if (axios.isAxiosError(error)) {
         const status = error.response?.status;
-        const errorMessage = error.response?.data?.message || error.message || 'Erreur de connexion';
+        const brut: string | undefined = error.response?.data?.message;
+        let errorMessage: string;
+        if (!error.response) {
+          errorMessage = 'Pas de connexion internet (ou serveur injoignable). Vérifiez vos données mobiles ou le Wi-Fi, puis réessayez.';
+        } else if (status === 422) {
+          errorMessage = 'Écrivez votre e-mail ou votre numéro, puis votre mot de passe.';
+        } else if (status === 429) {
+          errorMessage = 'Trop d\'essais d\'affilée. Patientez une minute avant de réessayer.';
+        } else if (status && status >= 500) {
+          errorMessage = 'Le serveur a rencontré un problème. Réessayez dans un instant.';
+        } else {
+          errorMessage = brut || 'La connexion n\'a pas abouti. Réessayez dans un instant.';
+        }
 
         // Un seul message, affiché sans désigner de champ : aucune piste sur ce qui est faux
         // (identifiant ou mot de passe). Le message vient de l'API ; repli générique sinon.
-        const message401 = error.response?.data?.message || 'Identifiant ou mot de passe incorrect.';
+        const message401 = brut || 'Identifiant ou mot de passe incorrect.';
         showDialog({
-          title: status === 401 ? 'Connexion impossible' : 'Erreur',
+          title: !error.response ? 'Pas de connexion' : status === 403 ? 'Compte suspendu' : 'Connexion impossible',
           message: status === 401 ? message401 : errorMessage,
           type: 'danger',
           confirmText: 'OK',
@@ -192,8 +206,8 @@ export default function LoginScreen() {
         });
       } else {
         showDialog({
-          title: 'Erreur',
-          message: 'Une erreur est survenue',
+          title: 'Connexion impossible',
+          message: 'La connexion n\'a pas abouti. Réessayez dans un instant.',
           type: 'danger',
           confirmText: 'OK',
           onConfirm: () => {},
@@ -312,8 +326,21 @@ export default function LoginScreen() {
 
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <CaseACocher coche={rememberMe} onChange={setRememberMe} libelle="Se souvenir de moi" desactive={loading} />
-              {/* TODO : brancher la récupération de mot de passe (aucun écran pour l'instant) */}
-              <Pressable disabled={loading} hitSlop={8} accessibilityRole="button">
+              {/* Pas encore de récupération automatique : on explique quoi faire */}
+              <Pressable
+                disabled={loading}
+                hitSlop={8}
+                accessibilityRole="button"
+                onPress={() => showDialog({
+                  title: 'Mot de passe oublié',
+                  message: 'Pour retrouver l\'accès à votre compte, contactez le support FANDRIO depuis la page « Aide » du site FANDRIO. Nous vous donnerons un mot de passe provisoire à changer à la connexion.',
+                  type: 'info',
+                  confirmText: 'Ouvrir le site',
+                  cancelText: 'Fermer',
+                  onConfirm: () => { WebBrowser.openBrowserAsync(`${config.SITE_URL}/aide`).catch(() => {}); },
+                  onCancel: () => {},
+                })}
+              >
                 <Texte graisse="gras" taille={13.5} couleur={couleurs.ocean800}>Mot de passe oublié ?</Texte>
               </Pressable>
             </View>

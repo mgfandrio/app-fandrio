@@ -14,7 +14,8 @@ import authService from '../../services/auth/authService';
 import { profilService } from '../../services/profil/profilService';
 import { couleurs } from '../../theme/ocean';
 
-import { saisirTelephone } from '../../utils/telephone';
+import { MESSAGE_TELEPHONE, saisirTelephone, telephoneValide } from '../../utils/telephone';
+import { nomValide } from '../../utils/saisie';
 /** Profil d'un administrateur (compagnie ou système) : photo, identité, téléphone, mot de passe. */
 export default function MonProfil() {
   const router = useRouter();
@@ -80,6 +81,9 @@ export default function MonProfil() {
 
   const enregistrer = async () => {
     if (!utilisateur || !modifie) return;
+    if (!nomValide(prenom)) { message('Prénom trop court', 'Le prénom doit contenir au moins 2 lettres.', 'warning'); return; }
+    if (!nomValide(nom)) { message('Nom trop court', 'Le nom doit contenir au moins 2 lettres.', 'warning'); return; }
+    if (!telephoneValide(telephone)) { message('Numéro de téléphone incorrect', MESSAGE_TELEPHONE, 'warning'); return; }
     const data: Record<string, string> = {};
     if (prenom !== utilisateur.prenom) data.prenom = prenom.trim();
     if (nom !== utilisateur.nom) data.nom = nom.trim();
@@ -93,10 +97,10 @@ export default function MonProfil() {
         await memoriser(u);
         message('Profil enregistré', 'Vos informations ont été mises à jour.', 'success');
       } else {
-        message('Modification impossible', response.message || 'Erreur de mise à jour.');
+        message('Modification impossible', response.message || 'Vos informations n\'ont pas été enregistrées. Réessayez dans un instant.');
       }
     } catch (e: any) {
-      const msg = e?.erreurs && Object.keys(e.erreurs).length > 0 ? Object.values(e.erreurs).flat().join('\n') : e?.message || 'Erreur de mise à jour.';
+      const msg = e?.erreurs && Object.keys(e.erreurs).length > 0 ? Object.values(e.erreurs).flat().join('\n') : e?.message || 'Vos informations n\'ont pas été enregistrées. Vérifiez votre connexion et réessayez.';
       message('Modification impossible', msg);
     } finally {
       setEnregistrement(false);
@@ -125,10 +129,10 @@ export default function MonProfil() {
         setUtilisateur(u);
         await memoriser({ photo: response.data.photo_url });
       } else {
-        message('Photo non modifiée', response.message || 'Échec de la mise à jour.');
+        message('Photo non modifiée', response.message || 'La photo n\'a pas été enregistrée. Réessayez dans un instant.');
       }
     } catch (e: any) {
-      message('Photo non modifiée', e?.message || "Erreur lors de l'envoi.");
+      message('Photo non modifiée', e?.message || "La photo n'a pas pu être envoyée. Vérifiez votre connexion et réessayez.");
     } finally {
       setPhotoChargement(false);
     }
@@ -149,9 +153,11 @@ export default function MonProfil() {
           if (response.statut) {
             setUtilisateur((u: any) => ({ ...u, photo: null }));
             await memoriser({ photo: null });
+          } else {
+            message('Photo non supprimée', response.message || 'La photo n\'a pas été supprimée. Réessayez dans un instant.');
           }
-        } catch {
-          message('Photo non supprimée', 'Erreur lors de la suppression.');
+        } catch (e: any) {
+          message('Photo non supprimée', e?.message || 'La photo n\'a pas été supprimée. Vérifiez votre connexion et réessayez.');
         } finally {
           setPhotoChargement(false);
         }
@@ -225,10 +231,10 @@ export default function MonProfil() {
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Prénom" value={prenom} onChangeText={setPrenom} autoCapitalize="words" autoComplete="given-name" />
+                <ChampSaisie libelle="Prénom" value={prenom} onChangeText={setPrenom} filtre="nom" maxLength={60} autoComplete="given-name" />
               </View>
               <View style={{ flex: 1 }}>
-                <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} autoCapitalize="words" autoComplete="family-name" />
+                <ChampSaisie libelle="Nom" value={nom} onChangeText={setNom} filtre="nom" maxLength={60} autoComplete="family-name" />
               </View>
             </View>
             <ChampSaisie libelle="Téléphone" value={telephone} onChangeText={(t) => setTelephone(saisirTelephone(t))} maxLength={10} keyboardType="number-pad" autoComplete="tel" />

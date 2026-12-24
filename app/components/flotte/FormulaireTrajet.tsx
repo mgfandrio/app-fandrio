@@ -136,8 +136,14 @@ export function FormulaireTrajet({ visible, trajetId, onClose, onSuccess }: Prop
     if (depart === arrivee) return message('Itinéraire invalide', 'Le départ et l’arrivée doivent être différents.', 'warning');
     if (!nom.trim()) return message('Formulaire incomplet', 'Donnez un nom au trajet.', 'warning');
     if (!km || !tarif) return message('Formulaire incomplet', 'Indiquez la distance et le tarif par place.', 'warning');
-    const h = Math.min(parseInt(heures, 10) || 0, 23);
-    const m = Math.min(parseInt(minutes, 10) || 0, 59);
+    if (!nom.trim().match(/[A-Za-zÀ-ÿ]/)) return message('Nom incorrect', 'Le nom du trajet doit contenir des lettres (ex. Antananarivo – Toliara).', 'warning');
+    if ((parseInt(km, 10) || 0) < 1) return message('Distance incorrecte', 'La distance doit être d’au moins 1 km.', 'warning');
+    if ((parseInt(tarif, 10) || 0) < 1) return message('Tarif incorrect', 'Le tarif par place doit être d’au moins 1 Ar.', 'warning');
+    const h = parseInt(heures, 10) || 0;
+    const m = parseInt(minutes, 10) || 0;
+    if (h > 23) return message('Durée incorrecte', 'Les heures de la durée vont de 0 à 23.', 'warning');
+    if (m > 59) return message('Durée incorrecte', 'Les minutes de la durée vont de 0 à 59. Exemple : 1 h 30 s’écrit 1 et 30.', 'warning');
+    if (h === 0 && m === 0) return message('Durée manquante', 'Indiquez la durée du trajet (heures et minutes).', 'warning');
     const data = {
       traj_nom: nom.trim(),
       pro_depart: parseInt(depart, 10),
@@ -151,7 +157,7 @@ export function FormulaireTrajet({ visible, trajetId, onClose, onSuccess }: Prop
     try {
       const r: any = edition ? await trajetService.modifierTrajet(trajetId!, data) : await trajetService.ajouterTrajet(data);
       if (r?.statut !== true) {
-        message(edition ? 'Modification impossible' : 'Création impossible', r?.message || 'Une erreur est survenue.');
+        message(edition ? 'Modification impossible' : 'Création impossible', r?.message || 'Le trajet n’a pas été enregistré. Réessayez dans un instant.');
         return;
       }
       if (edition && actif !== actifInitial) {
@@ -169,7 +175,7 @@ export function FormulaireTrajet({ visible, trajetId, onClose, onSuccess }: Prop
         onClose();
       });
     } catch (e: any) {
-      message('Erreur', e?.message || 'Une erreur est survenue.');
+      message(edition ? 'Modification impossible' : 'Création impossible', e?.message || 'Le trajet n’a pas été enregistré. Vérifiez votre connexion et réessayez.');
     } finally {
       setEnvoi(false);
     }
@@ -207,6 +213,7 @@ export function FormulaireTrajet({ visible, trajetId, onClose, onSuccess }: Prop
           setNomTouche(true);
         }}
         placeholder="Antananarivo – Toliara (RN7)"
+        maxLength={100}
       />
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -214,10 +221,10 @@ export function FormulaireTrajet({ visible, trajetId, onClose, onSuccess }: Prop
           <ChampSaisie libelle="Distance" value={km} onChangeText={(t) => setKm(t.replace(/\D/g, '').slice(0, 5))} keyboardType="number-pad" suffixe="km" placeholder="930" />
         </View>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle="Durée" value={heures} onChangeText={(t) => setHeures(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" suffixe="h" placeholder="18" />
+          <ChampSaisie libelle="Durée" value={heures} onChangeText={(t) => setHeures(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" suffixe="h" placeholder="18" erreur={(parseInt(heures, 10) || 0) > 23 ? '0 à 23' : undefined} />
         </View>
         <View style={{ flex: 1 }}>
-          <ChampSaisie libelle=" " value={minutes} onChangeText={(t) => setMinutes(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" suffixe="min" placeholder="00" accessibilityLabel="Minutes de durée" />
+          <ChampSaisie libelle=" " value={minutes} onChangeText={(t) => setMinutes(t.replace(/\D/g, '').slice(0, 2))} keyboardType="number-pad" suffixe="min" placeholder="00" accessibilityLabel="Minutes de durée" erreur={(parseInt(minutes, 10) || 0) > 59 ? '0 à 59' : undefined} />
         </View>
       </View>
 
