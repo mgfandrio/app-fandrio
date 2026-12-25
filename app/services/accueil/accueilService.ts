@@ -1,31 +1,61 @@
+import * as SecureStore from 'expo-secure-store';
 import apiClient from '../api/axiosConfig';
+
+/**
+ * Graine aléatoire propre à cet appareil (créée une fois, gardée ensuite).
+ * Elle donne à chaque client son propre ordre des compagnies sur l'accueil :
+ * toutes les compagnies ont ainsi la même visibilité.
+ */
+let graineEnMemoire: string | null = null;
+async function graineAppareil(): Promise<string> {
+    if (graineEnMemoire) return graineEnMemoire;
+    try {
+        let g = await SecureStore.getItemAsync('fandrioGraine');
+        if (!g) {
+            g = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+            await SecureStore.setItemAsync('fandrioGraine', g);
+        }
+        graineEnMemoire = g;
+    } catch {
+        graineEnMemoire = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    }
+    return graineEnMemoire;
+}
+
+function position(latitude?: number, longitude?: number) {
+    return latitude !== undefined && longitude !== undefined ? { lat: latitude, lng: longitude } : {};
+}
 
 export const accueilService = {
     /**
-     * Récupère les données de la page d'accueil (compagnies + voyages)
-     * avec priorisation par géolocalisation et rotation toutes les 2h.
-     * page > 1 : suite du fil des voyages ({ voyages, pagination }).
+     * Données de l'accueil (compagnies + fil des voyages, une carte par compagnie),
+     * avec priorité à la province du client et un ordre propre à cet appareil.
+     * page > 1 : suite du fil ({ voyages, pagination }).
      */
     getDonneesAccueil: async (latitude?: number, longitude?: number, page = 1) => {
         try {
-            const params: any = { page };
-            if (latitude !== undefined && longitude !== undefined) {
-                params.lat = latitude;
-                params.lng = longitude;
-            }
-
+            const params: any = { page, graine: await graineAppareil(), ...position(latitude, longitude) };
             const response = await apiClient.get('/api/accueil', { params });
             return {
                 statut: true,
                 data: response.data?.data || null,
             };
         } catch (error: any) {
-            console.error('Erreur accueil:', error.message);
             return {
                 statut: false,
-                message: error.response?.data?.message || 'Erreur lors du chargement de l\'accueil',
+                message: error?.message || 'Les départs n’ont pas pu être chargés. Tirez vers le bas pour réessayer.',
                 data: null,
             };
+        }
+    },
+
+    /** Les autres voyages d'une compagnie (bouton « Voir les autres voyages » d'une carte). */
+    autresVoyagesCompagnie: async (compId: number, latitude?: number, longitude?: number, page = 1) => {
+        try {
+            const response = await apiClient.get(`/api/accueil/compagnies/${compId}/voyages`, { params: { page, ...position(latitude, longitude) } });
+            return { statut: true, data: response.data?.data || null };
+        } catch (error: any) {
+            return { statut: false, message: error?.message || 'Les voyages de cette compagnie n’ont pas pu être chargés. Réessayez.', data: null };
         }
     },
 };

@@ -34,7 +34,7 @@ if (!isExpoGo) {
 /**
  * Canaux Android, créés une seule fois au démarrage :
  * - default : notifications ordinaires ;
- * - alertes : notifications urgentes (paiement à vérifier, remboursement...),
+ * - alertes : notifications urgentes (remboursement, paiement à traiter...),
  *   importance maximale, lumière rouge et vibration longue.
  * Le serveur choisit le canal (`channelId`) selon l'urgence.
  */
@@ -51,7 +51,7 @@ async function creerCanauxAndroid() {
         });
         await Notifications.setNotificationChannelAsync('alertes', {
             name: 'Alertes urgentes',
-            description: 'Paiements à vérifier, remboursements et versements à traiter',
+            description: 'Remboursements et paiements à traiter',
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 500, 250, 500, 250, 500],
             enableVibrate: true,
@@ -70,7 +70,7 @@ let derniereReponseTraitee: string | null = null;
 
 export function useNotifications() {
     const [unreadCount, setUnreadCount] = useState(0);
-    // Non lues urgentes (paiement à vérifier, remboursement...) : pastille rouge
+    // Non lues urgentes (remboursement, paiement à traiter...) : pastille rouge
     const [urgentCount, setUrgentCount] = useState(0);
     const [notifications, setNotifications] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);

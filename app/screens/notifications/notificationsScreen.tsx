@@ -23,13 +23,10 @@ const getNotifIcon = (type: number): { nom: NomIcone; tonalite: Tonalite } => {
         case 15: return { nom: 'warning', tonalite: 'danger' }; // voiture en retard
         case 16: return { nom: 'time', tonalite: 'alerte' }; // embarquement non clôturé
         case 17: return { nom: 'people', tonalite: 'neutre' }; // partenariat
-        case 12: return { nom: 'checkmark-circle', tonalite: 'succes' }; // paiement confirmé : billet prêt
-        case 20: return { nom: 'cash', tonalite: 'danger' }; // paiement à vérifier (compagnie)
-        case 21: return { nom: 'close-circle', tonalite: 'danger' }; // paiement refusé (client)
+        case 12: return { nom: 'checkmark-circle', tonalite: 'succes' }; // paiement reçu : billet prêt
         case 22: return { nom: 'wallet', tonalite: 'danger' }; // remboursement à confirmer (client)
         case 23: return { nom: 'refresh-circle', tonalite: 'danger' }; // remboursement à faire / non reçu (compagnie)
-        case 24: return { nom: 'cash', tonalite: 'danger' }; // versement de commission à vérifier (admin)
-        case 25: return { nom: 'alert-circle', tonalite: 'danger' }; // versement de commission refusé (compagnie)
+        case 26: return { nom: 'cash', tonalite: 'danger' }; // paiement à rembourser, reversement bloqué (admin)
         default: return { nom: 'notifications', tonalite: 'neutre' };
     }
 };
@@ -50,12 +47,12 @@ const formatDate = (dateStr: string) => {
 
 /**
  * Une notification : fond légèrement bleuté et point tant qu'elle n'est pas lue.
- * Urgente (paiement à vérifier, remboursement...) : tout en ROUGE.
+ * Urgente (remboursement, paiement à traiter...) : tout en ROUGE.
  */
 function LigneNotification({ notif, onPress }: { notif: any; onPress: () => void }) {
     const [presse, setPresse] = useState(false);
     const type = Number(notif.notif_type);
-    const urgent = notif.urgent === true || (type >= 20 && type <= 25);
+    const urgent = notif.urgent === true || type === 22 || type === 23 || type === 26;
     const icone = urgent ? { nom: getNotifIcon(type).nom, tonalite: 'danger' as Tonalite } : getNotifIcon(type);
     const t = tonalites[icone.tonalite];
     const nonLue = notif.notif_statut !== 3;
@@ -116,7 +113,7 @@ export default function NotificationsScreen() {
     const handleNotificationPress = useCallback(async (notif: any) => {
         if (notif.notif_statut !== 3) markAsRead(notif.notif_id);
 
-        // Écran lié au type (paiement à vérifier, remboursement, réservation...)
+        // Écran lié au type (remboursement, réservation...)
         ouvrirNotification({ type: notif.notif_type, res_id: notif.res_id }, true);
     }, [markAsRead]);
 

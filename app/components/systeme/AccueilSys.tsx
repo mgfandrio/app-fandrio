@@ -13,7 +13,7 @@ import { useNotifications } from '../../hooks/useNotifications';
 import { Skeleton } from '../common/Skeleton';
 import { BoutonIcone, Carte, Pastille, Texte } from '../ui';
 import { couleurs, formatAriary, ombres } from '../../theme/ocean';
-import { donnees, etatCollecte, initialesNom, MOIS } from './outils';
+import { donnees, initialesNom, MOIS } from './outils';
 import { GraphiqueEvolution } from './GraphiqueEvolution';
 
 type NomIcone = keyof typeof Ionicons.glyphMap;
@@ -49,7 +49,7 @@ function Action({ icone, ton, titre, detail, onPress, premiere }: { icone: NomIc
   );
 }
 
-/** Accueil de l'admin système : commissions du mois, indicateurs, actions à traiter, top compagnies. */
+/** Accueil de l'admin système : commissions du mois, indicateurs, top compagnies. */
 export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -64,21 +64,17 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
       const u = JSON.parse((await SecureStore.getItemAsync('fandrioUser')) || '{}');
       setPrenom(u?.prenom || '');
     } catch {}
-    const [su, sc, sp, dash, col, cies] = await Promise.all([
+    const [su, sc, sp, dash] = await Promise.all([
       utilisateurService.getStatistiques().catch(() => null),
       compagnieService.getStatistiques().catch(() => null),
       provinceService.getStatistiques().catch(() => null),
       commissionService.getDashboard().catch(() => null),
-      commissionService.getCollectes({ per_page: 100 }).catch(() => null),
-      commissionService.getCompagnies().catch(() => null),
     ]);
     setD({
       users: donnees(su),
       cies: donnees(sc),
       provinces: donnees(sp),
       dash: donnees(dash),
-      collectes: donnees<any>(col)?.collectes || [],
-      commissionsCies: donnees<any>(cies)?.compagnies || [],
     });
   }, []);
 
@@ -99,18 +95,8 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
   const evolution: any[] = d.dash?.evolution_mensuelle || [];
   const precedent = evolution.length >= 2 ? Number(evolution[evolution.length - 2]?.commission) || 0 : 0;
   const variation = precedent > 0 ? ((Number(mois.commission) || 0) - precedent) / precedent * 100 : null;
-  const collectes: any[] = d.collectes || [];
-  const payees = collectes.filter((c) => etatCollecte(c).cle === 'payee').reduce((s, c) => s + Number(c.montant_commission || 0), 0);
-  const enAttente = collectes.filter((c) => etatCollecte(c).cle !== 'payee' && etatCollecte(c).cle !== 'verifier');
-  // Versements déclarés par les compagnies : FANDRIO doit vérifier la référence
-  const aVerifier = collectes.filter((c) => etatCollecte(c).cle === 'verifier');
-  const montantAttente = enAttente.reduce((s, c) => s + Number(c.montant_commission || 0), 0);
-  const ciesAttente = new Set(enAttente.map((c) => c.comp_id)).size;
-  const suspendues = (d.commissionsCies || []).filter((c: any) => c.suspendu).length;
   const top: any[] = (d.dash?.top_compagnies || []).slice(0, 5);
   const maxTop = Math.max(...top.map((c) => Number(c.billets) || 0), 1);
-  const part = payees + montantAttente > 0 ? payees / (payees + montantAttente) : 0;
-  const nbActions = (aVerifier.length ? 1 : 0) + (enAttente.length ? 1 : 0) + (suspendues ? 1 : 0);
 
   return (
     <ScrollView
@@ -139,14 +125,9 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
               </View>
             )}
           </View>
-          <View style={{ flexDirection: 'row', gap: 6, height: 6, borderRadius: 999, overflow: 'hidden', marginTop: 6 }}>
-            <View style={{ flex: Math.max(part, 0.001), backgroundColor: couleurs.ocean500 }} />
-            <View style={{ flex: Math.max(1 - part, 0.001), backgroundColor: 'rgba(255,255,255,0.18)' }} />
-          </View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Texte graisse="moyen" taille={12} couleur={couleurs.texteSurMarine}><Texte graisse="tresGras" taille={12} couleur="#FFFFFF">{formatAriary(payees)} Ar</Texte> collectés</Texte>
-            <Texte graisse="moyen" taille={12} couleur={couleurs.texteSurMarine}><Texte graisse="tresGras" taille={12} couleur="#FFFFFF">{formatAriary(montantAttente)} Ar</Texte> en attente</Texte>
-          </View>
+          <Texte graisse="moyen" taille={12} couleur={couleurs.texteSurMarine}>
+            <Texte graisse="tresGras" taille={12} couleur="#FFFFFF">{formatAriary(Number(mois.brut) || 0)} Ar</Texte> de ventes en ligne · gardés automatiquement au paiement
+          </Texte>
         </View>
       </View>
 
@@ -168,27 +149,6 @@ export function AccueilSys({ onNavigate }: { onNavigate: (onglet: string) => voi
       <View style={{ paddingHorizontal: 16, paddingTop: 16 }}>
         <GraphiqueEvolution />
       </View>
-
-      {/* À traiter */}
-      {!chargement && nbActions > 0 && (
-        <View style={{ paddingHorizontal: 16, paddingTop: 22, gap: 10 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Texte graisse="tresGras" taille={16}>À traiter</Texte>
-            <Pastille libelle={`${nbActions} action${nbActions > 1 ? 's' : ''}`} tonalite="alerte" point={false} />
-          </View>
-          <Carte padding={0}>
-            {aVerifier.length > 0 && (
-              <Action premiere icone="shield-checkmark-outline" ton="danger" titre="Versements à vérifier" detail={`${aVerifier.length} versement${aVerifier.length > 1 ? 's' : ''} · comparez la référence avec le SMS reçu`} onPress={() => onNavigate('commissions')} />
-            )}
-            {enAttente.length > 0 && (
-              <Action premiere={!aVerifier.length} icone="time-outline" ton="alerte" titre="Collectes en attente" detail={`${ciesAttente} compagnie${ciesAttente > 1 ? 's' : ''} · ${formatAriary(montantAttente)} Ar`} onPress={() => onNavigate('commissions')} />
-            )}
-            {suspendues > 0 && (
-              <Action premiere={!enAttente.length && !aVerifier.length} icone="ban-outline" ton="danger" titre="Compagnies suspendues" detail={`${suspendues} · commission impayée`} onPress={() => onNavigate('compagnies')} />
-            )}
-          </Carte>
-        </View>
-      )}
 
       {/* Compagnies les plus actives */}
       {top.length > 0 && (

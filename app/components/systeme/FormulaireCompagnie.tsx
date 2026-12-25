@@ -30,7 +30,6 @@ const VIDE = {
   comp_nif: '',
   comp_stat: '',
   comp_localisation: '',
-  comm_seuil_voyages: '5',
   admin_prenom: '',
   admin_nom: '',
   admin_email: '',
@@ -85,7 +84,6 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
           comp_nif: c.nif || '',
           comp_stat: c.stat || '',
           comp_localisation: c.localisation?.id ? String(c.localisation.id) : '',
-          comm_seuil_voyages: String(c.seuil_voyages || 5),
         });
         setDesservies((c.provinces_desservies || []).map((x: any) => Number(x.id)));
         setModes((c.modes_paiement_acceptes || []).map((m: any) => ({ id: m.id, numero: m.numero || '', titulaire: m.titulaire || '' })));
@@ -154,7 +152,6 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
       comp_stat: f.comp_stat.trim(),
       comp_localisation: Number(f.comp_localisation),
       provinces_desservies: desservies,
-      comm_seuil_voyages: Number(f.comm_seuil_voyages),
     };
     setEnvoi(true);
     try {
@@ -247,16 +244,6 @@ function Contenu({ compagnieId, onClose, onSuccess }: Props) {
                     <View style={{ flex: 1 }}>
                       <ChampSaisie libelle="STAT" value={f.comp_stat} onChangeText={(t) => maj({ comp_stat: t.replace(/[^A-Za-z0-9 -]/g, '').replace(/ {2,}/g, ' ').toUpperCase() })} autoCapitalize="characters" autoCorrect={false} maxLength={30} placeholder="N° statistique" />
                     </View>
-                  </View>
-                  <View style={{ gap: 6 }}>
-                    <Texte graisse="gras" taille={12.5} couleur={couleurs.encreDouce}>Verser la commission tous les… (voyages)</Texte>
-                    <Segmente<string>
-                      libelleAccessible="Nombre de voyages avant le versement de la commission"
-                      valeur={f.comm_seuil_voyages}
-                      onChange={(v) => maj({ comm_seuil_voyages: v })}
-                      options={Array.from(new Set([3, 5, 10, 20, Number(f.comm_seuil_voyages) || 5])).sort((a, b) => a - b).map((n) => ({ valeur: String(n), libelle: String(n) }))}
-                    />
-                    <Texte graisse="moyen" taille={11.5} couleur={couleurs.gris}>Au plus tard 30 jours après le premier voyage de la tranche.</Texte>
                   </View>
                   {!edition && compagnies.length > 0 && (
                     <View style={{ gap: 6 }}>

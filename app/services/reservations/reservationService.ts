@@ -53,21 +53,6 @@ export const reservationService = {
     },
 
     /**
-     * Envoie la référence du paiement mobile money (Étape 5).
-     * La réservation passe « Paiement en vérification » (statut 3) : la compagnie
-     * compare la référence avec le SMS reçu, le client est prévenu par notification.
-     */
-    confirmerReservation: async (resId: number, data: { type_paie_id: number; numero_paiement: string; part_payee?: 50 | 100 }) => {
-        try {
-            const response = await apiClient.post(`/api/client/reservation/${resId}/confirm`, data);
-            return response.data;
-        } catch (error: any) {
-            console.error('Erreur confirmerReservation:', error.message);
-            throw error;
-        }
-    },
-
-    /**
      * Paiement direct (passerelle FANDRIO) : envoie la demande de paiement sur le
      * téléphone du client, qui valide avec son code secret. Réponse : { reference, statut, expire_le, ... }.
      */

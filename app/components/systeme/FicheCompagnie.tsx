@@ -6,18 +6,15 @@ import commissionService from '../../services/commissions/commissionService';
 import compagnieService from '../../services/compagnies/compagnieService';
 import { useConfirmDialog } from '../common/ConfirmDialog';
 import { Skeleton } from '../common/Skeleton';
-import { Bouton, BoutonIcone, Carte, ModalPleinEcran, Pastille, Texte } from '../ui';
+import { Bouton, BoutonIcone, Carte, ModalPleinEcran, Texte } from '../ui';
 import { couleurs, formatAriary } from '../../theme/ocean';
-import { depuisJours, donnees, etatCollecte, etatCompagnie, initialesNom, libelleSeuil } from './outils';
-import { JournalCommission, ProgressionTranche } from '../commission/Commission';
+import { donnees, etatCompagnie, initialesNom } from './outils';
 
 interface Props {
   visible: boolean;
   compagnieId: number | null;
-  suspendu?: boolean;
   onClose: () => void;
   onModifier: (id: number) => void;
-  onVoirCollecte: (collecteId: number) => void;
   onChange?: () => void;
 }
 
@@ -42,13 +39,11 @@ function Option({ titre, detail, valeur, onChange, premiere, desactive }: { titr
   );
 }
 
-function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, onChange }: Props) {
+function Contenu({ compagnieId, onClose, onModifier, onChange }: Props) {
   const insets = useSafeAreaInsets();
   const { showDialog, DialogComponent } = useConfirmDialog();
   const [c, setC] = useState<any>(null);
   const [totaux, setTotaux] = useState<any>(null);
-  const [collecte, setCollecte] = useState<any>(null);
-  const [commission, setCommission] = useState<any>(null);
   const [chargement, setChargement] = useState(true);
   const [occupe, setOccupe] = useState(false);
 
@@ -57,17 +52,12 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
 
   const charger = async () => {
     if (!compagnieId) return;
-    const [rc, rt, rcol] = await Promise.all([
+    const [rc, rt] = await Promise.all([
       compagnieService.getCompagnie(compagnieId).catch(() => null),
       commissionService.getDetailCompagnie(compagnieId).catch(() => null),
-      commissionService.getHistoriqueCollectes(compagnieId).catch(() => null),
     ]);
     setC(donnees(rc));
     setTotaux(donnees<any>(rt)?.totaux || null);
-    const h = donnees<any>(rcol);
-    setCommission(h);
-    // La plus ancienne tranche non versée
-    setCollecte(((h?.collectes || []) as any[]).filter((x) => x.payable).pop() || null);
   };
 
   useEffect(() => {
@@ -101,11 +91,8 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
     });
   };
 
-  const etat = c ? etatCompagnie(c.statut, suspendu) : null;
+  const etat = c ? etatCompagnie(c.statut) : null;
   const admin = c?.administrateurs?.[0];
-  const retard = collecte ? etatCollecte(collecte).cle === 'retard' : false;
-  // Versement déclaré par la compagnie, à vérifier par FANDRIO
-  const aVerifier = ((commission?.collectes || []) as any[]).find((x) => etatCollecte(x).cle === 'verifier') || null;
 
   return (
     <>
@@ -152,26 +139,6 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
           </View>
         ) : (
           <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-            {collecte && (suspendu || retard) && (
-              <View style={{ gap: 10, padding: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: couleurs.dangerFond }}>
-                <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
-                  Commission non versée de <Texte graisse="tresGras" taille={13} couleur={couleurs.danger}>{formatAriary(collecte.montant_commission)} Ar</Texte> {depuisJours(collecte)} ({collecte.nb_voyages} voyage{collecte.nb_voyages > 1 ? 's' : ''}).
-                  {suspendu ? ' Les clients ne voient plus ses voyages.' : ''}
-                </Texte>
-                <Bouton titre="Voir le détail" variante="dangerPlein" compact onPress={() => onVoirCollecte(collecte.coll_id)} />
-              </View>
-            )}
-
-            {aVerifier && (
-              <View style={{ gap: 10, padding: 12, paddingHorizontal: 14, borderRadius: 14, backgroundColor: couleurs.ocean50 }}>
-                <Texte graisse="gras" taille={13} couleur={couleurs.ocean950} style={{ lineHeight: 19 }}>
-                  La compagnie dit avoir versé <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{formatAriary(aVerifier.montant_commission)} Ar</Texte>
-                  {aVerifier.operateur ? ` par ${aVerifier.operateur}` : ''}. Vérifiez la référence puis confirmez.
-                </Texte>
-                <Bouton titre="Vérifier le versement" compact onPress={() => onVoirCollecte(aVerifier.coll_id)} />
-              </View>
-            )}
-
             {totaux && (
               <Carte padding={0} style={{ flexDirection: 'row' }}>
                 {[
@@ -194,7 +161,7 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
               <Ligne libelle="Email" valeur={c.email} onPress={() => Linking.openURL(`mailto:${c.email}`)} />
               <Ligne libelle="Siège" valeur={c.localisation?.nom} />
               <Ligne libelle="NIF · STAT" valeur={[c.nif, c.stat].filter(Boolean).join(' · ')} />
-              <Ligne libelle="Commission" valeur={libelleSeuil(Number(c.seuil_voyages) || 5)} />
+              <Ligne libelle="Commission" valeur="5 % gardés au paiement dans l’application" />
               <Ligne libelle="Provinces desservies" valeur={(c.provinces_desservies || []).map((p: any) => p.nom).join(', ')} />
             </Carte>
 
@@ -202,31 +169,6 @@ function Contenu({ compagnieId, suspendu, onClose, onModifier, onVoirCollecte, o
             <Carte style={{ paddingVertical: 4 }}>
               <Option premiere titre="Offres VIP" detail="Véhicules et trajets VIP" valeur={!!c.mode_vip} onChange={(v) => agir(() => compagnieService.mettreAJourModes(compagnieId!, { mode_vip: v } as any))} desactive={occupe} />
               <Option titre="Offres Premium" detail="Véhicules et trajets Premium" valeur={!!c.mode_premium} onChange={(v) => agir(() => compagnieService.mettreAJourModes(compagnieId!, { mode_premium: v } as any))} desactive={occupe} />
-              <Option titre="Commission active" detail="Prélever la commission FANDRIO" valeur={c.commission_active !== false} onChange={(v) => agir(() => commissionService.toggleCommission(compagnieId!, v))} desactive={occupe} />
-            </Carte>
-
-            <Texte variante="etiquette" style={{ marginLeft: 4 }}>Commission FANDRIO</Texte>
-            <ProgressionTranche tranche={commission?.tranche_en_cours} />
-            {((commission?.collectes || []) as any[]).length > 0 && (
-              <Carte style={{ paddingVertical: 4 }}>
-                {((commission?.collectes || []) as any[]).slice(0, 6).map((x, i) => {
-                  const e = etatCollecte(x);
-                  return (
-                    <Pressable key={x.coll_id} onPress={() => onVoirCollecte(x.coll_id)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: couleurs.separateur }}>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Texte graisse="tresGras" taille={13.5}>{formatAriary(x.montant_commission)} Ar · {x.nb_voyages} voyage{x.nb_voyages > 1 ? 's' : ''}</Texte>
-                        <Texte graisse="moyen" taille={12} couleur={couleurs.gris}>du {x.periode_debut} au {x.periode_fin}</Texte>
-                      </View>
-                      <Pastille libelle={e.libelle} tonalite={e.tonalite} />
-                      <Ionicons name="chevron-forward" size={16} color={couleurs.grisClair} />
-                    </Pressable>
-                  );
-                })}
-              </Carte>
-            )}
-            <Texte variante="etiquette" style={{ marginLeft: 4 }}>Historique des actions</Texte>
-            <Carte style={{ paddingVertical: 4 }}>
-              <JournalCommission journal={commission?.journal} limite={10} />
             </Carte>
 
             {Number(c.statut) !== 3 && (

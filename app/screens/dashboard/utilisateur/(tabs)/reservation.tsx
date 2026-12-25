@@ -124,8 +124,6 @@ export default function ReservationScreen() {
   });
 
   const parOnglet = historiqueFiltre.filter((res) => statutBillet(Number(res?.statut), res?.date).groupe === onglet);
-  // Paiements envoyés que la compagnie n'a pas encore vérifiés
-  const enVerification = historique.filter((res) => Number(res?.statut) === 3).length;
 
   // Prochain voyage confirmé (le plus proche dans le temps)
   const prochain = historique
@@ -186,16 +184,6 @@ export default function ReservationScreen() {
           </View>
         ) : (
           <>
-            {/* Paiements en cours de vérification par la compagnie */}
-            {enVerification > 0 && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: couleurs.alerteFond }}>
-                <Ionicons name="hourglass-outline" size={20} color={couleurs.alerte} />
-                <Texte graisse="gras" taille={12.5} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
-                  {enVerification > 1 ? `${enVerification} paiements en vérification` : '1 paiement en vérification'} : la compagnie vérifie. Vous recevrez une notification dès que votre billet est prêt.
-                </Texte>
-              </View>
-            )}
-
             {/* Prochain voyage */}
             {prochain ? (
               <Carte marine onPress={() => ouvrirDetail(prochain.id)} accessibilityLabel={`Prochain voyage : ${prochain.trajet}, le ${prochain.date} à ${prochain.heure}`} style={{ gap: 12 }}>
@@ -312,15 +300,7 @@ export default function ReservationScreen() {
                           {res?.heure} · N° {res?.numero} · {formatAriary(Number(res?.montant) || 0)} Ar
                         </Texte>
                         <Pastille libelle={s.libelle} tonalite={s.tonalite} />
-                        {statutNum === 3 && (
-                          <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>La compagnie vérifie votre paiement</Texte>
-                        )}
-                        {statutNum === 7 && (
-                          <Texte graisse="gras" taille={12} couleur={couleurs.danger} numberOfLines={2}>
-                            {res?.motif_refus ? `Motif : ${res.motif_refus}. ` : ''}Touchez pour savoir quoi faire
-                          </Texte>
-                        )}
-                        {reste > 0 && (statutNum === 2 || statutNum === 3) && s.groupe === 'avenir' && (
+                        {reste > 0 && statutNum === 2 && s.groupe === 'avenir' && (
                           <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>Reste à payer au guichet : {formatAriary(reste)} Ar</Texte>
                         )}
                       </View>

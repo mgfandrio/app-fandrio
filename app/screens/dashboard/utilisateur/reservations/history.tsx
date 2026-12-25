@@ -126,15 +126,7 @@ export default function HistoryScreen() {
                                         <Pastille libelle={statut.libelle} tonalite={statut.tonalite} />
                                         <Texte variante="montant" taille={13.5} couleur={couleurs.ocean800}>{formatAriary(Number(res.montant) || 0)} Ar</Texte>
                                     </View>
-                                    {statutNum === 3 && (
-                                        <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>La compagnie vérifie votre paiement</Texte>
-                                    )}
-                                    {statutNum === 7 && (
-                                        <Texte graisse="gras" taille={12} couleur={couleurs.danger} numberOfLines={2}>
-                                            {res.motif_refus ? `Motif : ${res.motif_refus}. ` : ''}Si vous avez bien payé, appelez la compagnie avec votre référence.
-                                        </Texte>
-                                    )}
-                                    {reste > 0 && (statutNum === 2 || statutNum === 3) && statut.groupe === 'avenir' && (
+                                    {reste > 0 && statutNum === 2 && statut.groupe === 'avenir' && (
                                         <Texte graisse="gras" taille={12} couleur={couleurs.alerte}>Reste à payer au guichet : {formatAriary(reste)} Ar</Texte>
                                     )}
                                 </View>

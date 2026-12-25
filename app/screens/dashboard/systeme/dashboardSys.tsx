@@ -7,7 +7,6 @@ import { BarreOngletsAdmin, OngletAdmin } from '../../../components/dashboard/Ba
 import { AccueilSys } from '../../../components/systeme/AccueilSys';
 import { CommissionsSys } from '../../../components/systeme/CommissionsSys';
 import { CompagniesSys } from '../../../components/systeme/CompagniesSys';
-import { ComptesFandrioSys } from '../../../components/systeme/ComptesFandrioSys';
 import { PlusSys } from '../../../components/systeme/PlusSys';
 import { ProvincesSys } from '../../../components/systeme/ProvincesSys';
 import { UtilisateursSys } from '../../../components/systeme/UtilisateursSys';
@@ -29,7 +28,7 @@ export default function DashboardSys() {
   const { tab } = useLocalSearchParams<{ tab?: string }>();
   const [onglet, setOnglet] = useState(tab || 'accueil');
 
-  // Onglet demandé par une notification (ex. versement de commission à vérifier)
+  // Onglet demandé par une notification (ex. paiement à rembourser)
   useEffect(() => {
     if (tab) setOnglet(tab);
   }, [tab]);
@@ -56,8 +55,8 @@ export default function DashboardSys() {
     });
   };
 
-  // Provinces et comptes FANDRIO s'ouvrent depuis « Plus » : l'onglet Plus reste allumé
-  const sousPlus = onglet === 'provinces' || onglet === 'comptes';
+  // Les provinces s'ouvrent depuis « Plus » : l'onglet Plus reste allumé
+  const sousPlus = onglet === 'provinces';
   const ongletActif = sousPlus ? 'plus' : onglet;
 
   return (
@@ -71,7 +70,6 @@ export default function DashboardSys() {
         {onglet === 'commissions' && <CommissionsSys />}
         {onglet === 'plus' && <PlusSys onOuvrir={setOnglet} onDeconnexion={deconnexion} />}
         {onglet === 'provinces' && <ProvincesSys onRetour={() => setOnglet('plus')} />}
-        {onglet === 'comptes' && <ComptesFandrioSys onRetour={() => setOnglet('plus')} />}
       </View>
       <BarreOngletsAdmin onglets={ONGLETS} actif={ongletActif} onPress={setOnglet} />
     </View>

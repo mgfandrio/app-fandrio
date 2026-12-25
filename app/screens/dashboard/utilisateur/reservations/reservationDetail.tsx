@@ -8,7 +8,7 @@ import { reservationService } from '@/app/services/reservations/reservationServi
 import { Skeleton } from '@/app/components/common/Skeleton';
 import { Bouton, BoutonIcone, Carte, EnTete, Pastille, Texte } from '@/app/components/ui';
 import { couleurs, formatAriary } from '@/app/theme/ocean';
-import { MESSAGE_PAIEMENT_REFUSE, MESSAGE_VERIFICATION, billetPret, dateDepuisJJMMAAAA, statutBillet } from '@/app/utils/statutBillet';
+import { billetPret, dateDepuisJJMMAAAA, statutBillet } from '@/app/utils/statutBillet';
 import { useConfirmDialog } from '@/app/components/common/ConfirmDialog';
 import { billetMemorise, memoriserBillet, oublierBillet } from '@/app/services/reservations/billetsHorsLigne';
 import { LEGENDE_QR, AvisSansInternet } from '@/app/components/billets/AvisSansInternet';
@@ -183,38 +183,8 @@ export default function ReservationDetailScreen() {
                         </View>
                     </Carte>
 
-                    {/* Paiement en vérification : pas de QR, la compagnie vérifie */}
-                    {statutNum === 3 && (
-                        <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, backgroundColor: couleurs.alerteFond }}>
-                            <Ionicons name="hourglass-outline" size={24} color={couleurs.alerte} />
-                            <View style={{ flex: 1, gap: 4 }}>
-                                <Texte graisse="tresGras" taille={15} couleur={couleurs.alerte}>Paiement en vérification</Texte>
-                                <Texte graisse="moyen" taille={13} couleur={couleurs.alerte} style={{ lineHeight: 19 }}>{MESSAGE_VERIFICATION}</Texte>
-                            </View>
-                        </View>
-                    )}
-
-                    {/* Paiement refusé par la compagnie */}
-                    {statutNum === 7 && (
-                        <View style={{ flexDirection: 'row', gap: 12, padding: 14, borderRadius: 16, backgroundColor: couleurs.dangerFond, borderWidth: 1, borderColor: couleurs.dangerBord }}>
-                            <Ionicons name="close-circle-outline" size={24} color={couleurs.danger} />
-                            <View style={{ flex: 1, gap: 4 }}>
-                                <Texte graisse="tresGras" taille={15} couleur={couleurs.danger}>Paiement non confirmé</Texte>
-                                <Texte graisse="moyen" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
-                                    La compagnie n'a pas trouvé votre paiement. Vos places ont été libérées.
-                                </Texte>
-                                {!!invoiceData.reservation.motif_refus && (
-                                    <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>
-                                        Motif : {invoiceData.reservation.motif_refus}
-                                    </Texte>
-                                )}
-                                <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ lineHeight: 19 }}>{MESSAGE_PAIEMENT_REFUSE}</Texte>
-                            </View>
-                        </View>
-                    )}
-
                     {/* Reste à payer au guichet (moitié payée) */}
-                    {resteAPayer > 0 && (statutNum === 2 || statutNum === 3) && statut?.groupe === 'avenir' && (
+                    {resteAPayer > 0 && statutNum === 2 && statut?.groupe === 'avenir' && (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: couleurs.alerteFond }}>
                             <Ionicons name="cash-outline" size={22} color={couleurs.alerte} />
                             <Texte graisse="tresGras" taille={14.5} couleur={couleurs.alerte} style={{ flex: 1 }}>

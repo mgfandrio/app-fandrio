@@ -23,7 +23,6 @@ function issueDu(resultat: any, embarque: boolean, restants: number): Issue {
     const suite = restants > 0 ? `${restants} voyageur${restants > 1 ? 's' : ''} pas encore à bord : rescannez le billet à son arrivée.` : 'Bon voyage !';
     return { titre: 'Embarquement confirmé', sousTitre: suite, ton: 'ok' };
   }
-  if (v === 'a_verifier') return { titre: 'Paiement à vérifier', sousTitre: 'Comparez la référence avec le SMS reçu sur le téléphone de la compagnie.', ton: 'alerte' };
   if (v === 'valide' && !d?.reservation?.tous_embarques && Number(d?.reservation?.reste_a_payer) > 0)
     return { titre: 'Reste à payer', sousTitre: 'Encaissez le reste avant de faire monter le voyageur.', ton: 'alerte' };
   if (v === 'valide' && d?.reservation?.tous_embarques) return { titre: 'Billet déjà utilisé', sousTitre: 'Tous les voyageurs de ce billet sont déjà embarqués.', ton: 'alerte' };
@@ -142,39 +141,8 @@ export default function ScannerScreen() {
     verrou.current = false;
   };
 
-  /** Revérifie le même billet (après confirmation du paiement). */
-  const reverifier = (numeroBillet: string) => {
-    verrou.current = false;
-    setResultat(null);
-    verifier({ numero: numeroBillet });
-  };
-
   const message = (title: string, msg: string, type: 'success' | 'danger' | 'warning' = 'danger') =>
     showDialog({ title, message: msg, type, confirmText: 'OK', onConfirm: () => {}, onCancel: () => {} });
-
-  /** Billet en « paiement à vérifier » : l'agent a vu le SMS, il confirme sur place. */
-  const confirmerPaiement = () => {
-    const p = resultat?.data;
-    if (!p?.res_id) return;
-    showDialog({
-      title: 'Confirmer ce paiement ?',
-      message: `Vous avez bien reçu ${formatAriary(Number(p.montant_attendu) || 0)} Ar${p.operateur ? ` par ${p.operateur}` : ''} avec la référence ${p.reference || '—'} ?`,
-      type: 'success',
-      confirmText: 'Oui, j’ai reçu l’argent',
-      cancelText: 'Pas encore',
-      onConfirm: async () => {
-        setEnvoi(true);
-        try {
-          const r = await reservationAdminService.confirmerPaiement(p.res_id);
-          if (r?.statut) reverifier(p.res_numero);
-          else message('Confirmation impossible', r?.message || 'Réessayez dans un instant.');
-        } finally {
-          setEnvoi(false);
-        }
-      },
-      onCancel: () => {},
-    });
-  };
 
   /** Billet payé à moitié : l'agent a encaissé le reste au guichet. */
   const marquerPaye = () => {
@@ -254,7 +222,6 @@ export default function ScannerScreen() {
   const d = resultat?.data;
   const issue = resultat ? issueDu(resultat, embarque, restants) : null;
   const ton = issue ? TONS[issue.ton] : null;
-  const aVerifier = resultat?.validation === 'a_verifier';
   const reste = Number(d?.reservation?.reste_a_payer) || 0;
   const peutEmbarquer = resultat?.validation === 'valide' && !d?.reservation?.tous_embarques && !embarque;
   const voyageurs: any[] = d?.voyageurs || [];
@@ -352,26 +319,12 @@ export default function ScannerScreen() {
                   <Texte accessibilityRole="header" graisse="tresGras" taille={21} couleur={ton!.texte}>{issue!.titre}</Texte>
                   <Texte graisse="moyen" taille={13.5} couleur={couleurs.gris}>{issue!.sousTitre}</Texte>
                 </View>
-                {!!(d?.reservation?.res_numero || (aVerifier && d?.res_numero)) && (
+                {!!d?.reservation?.res_numero && (
                   <View style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: 10, backgroundColor: couleurs.ocean50 }}>
-                    <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{d?.reservation?.res_numero || d?.res_numero}</Texte>
+                    <Texte graisse="tresGras" taille={13} couleur={couleurs.ocean950}>{d?.reservation?.res_numero}</Texte>
                   </View>
                 )}
               </View>
-
-              {aVerifier && !!d && (
-                <View style={{ gap: 12 }}>
-                  <View style={{ alignItems: 'center', paddingVertical: 12, borderRadius: 14, backgroundColor: couleurs.ocean50, gap: 2 }}>
-                    <Texte variante="etiquette">Référence {d.operateur ? `· ${d.operateur}` : ''}</Texte>
-                    <Texte graisse="tresGras" taille={28} couleur={couleurs.ocean950} centre selectable style={{ letterSpacing: 1 }}>{d.reference || '—'}</Texte>
-                    <Texte variante="montant" taille={18}>{formatAriary(Number(d.montant_attendu) || 0)} Ar attendus</Texte>
-                  </View>
-                  <Bouton titre="Confirmer le paiement" variante="succes" icone="checkmark-circle-outline" onPress={confirmerPaiement} chargement={envoi} />
-                  <Texte graisse="moyen" taille={12.5} couleur={couleurs.gris} centre>
-                    Pas de SMS avec cette référence ? Ne confirmez pas : refusez-le depuis « Paiements à vérifier ».
-                  </Texte>
-                </View>
-              )}
 
               {peutEmbarquer && reste > 0 && (
                 <View style={{ gap: 10, padding: 14, borderRadius: 16, backgroundColor: couleurs.danger }}>
@@ -388,7 +341,7 @@ export default function ScannerScreen() {
                 </View>
               )}
 
-              {!!d && !aVerifier && (
+              {!!d && (
                 <View style={{ gap: 9, padding: 14, borderRadius: 16, backgroundColor: couleurs.fond }}>
                   <Ligne libelle="Voyage" valeur={d.voyage?.trajet} />
                   <Ligne libelle="Départ" valeur={[dateCourte(dateVoyage(d.voyage?.date)), String(d.voyage?.heure || '').slice(0, 5)].filter(Boolean).join(' · ')} />
@@ -444,7 +397,7 @@ export default function ScannerScreen() {
               {peutEmbarquer && (
                 <Bouton titre={`Confirmer l'embarquement${aEmbarquer ? ` (${aEmbarquer})` : ''}`} variante="succes" icone="checkmark-done" onPress={embarquer} chargement={envoi && reste === 0} desactive={aEmbarquer === 0 || reste > 0} style={{ marginTop: 4 }} />
               )}
-              <Bouton titre="Scanner un autre billet" variante={peutEmbarquer || aVerifier ? 'lien' : 'principal'} icone={peutEmbarquer || aVerifier ? undefined : 'scan-outline'} onPress={recommencer} />
+              <Bouton titre="Scanner un autre billet" variante={peutEmbarquer ? 'lien' : 'principal'} icone={peutEmbarquer ? undefined : 'scan-outline'} onPress={recommencer} />
             </ScrollView>
           </View>
         </>

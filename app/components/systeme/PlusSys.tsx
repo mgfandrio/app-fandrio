@@ -27,8 +27,8 @@ function Ligne({ icone, titre, detail, onPress, premiere }: { icone: NomIcone; t
   );
 }
 
-/** Onglet « Plus » de l'admin système : provinces, collectes, profil, déconnexion. */
-export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'provinces' | 'commissions' | 'comptes') => void; onDeconnexion: () => void }) {
+/** Onglet « Plus » de l'admin système : provinces, profil, déconnexion. */
+export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'provinces' | 'commissions') => void; onDeconnexion: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [user, setUser] = useState<any>(null);
@@ -65,14 +65,13 @@ export function PlusSys({ onOuvrir, onDeconnexion }: { onOuvrir: (section: 'prov
       <Texte variante="etiquette" style={{ marginLeft: 4 }}>Plateforme</Texte>
       <Carte padding={0}>
         <Ligne premiere icone="map-outline" titre="Provinces" detail={nbProvinces != null ? `${nbProvinces} province${nbProvinces > 1 ? 's' : ''}` : 'Trajets et recherche'} onPress={() => onOuvrir('provinces')} />
-        <Ligne icone="calendar-outline" titre="Collectes de commission" detail="Échéances, retards, confirmations" onPress={() => onOuvrir('commissions')} />
-        <Ligne icone="wallet-outline" titre="Comptes FANDRIO" detail="Numéros où les compagnies versent la commission" onPress={() => onOuvrir('comptes')} />
+        <Ligne icone="pie-chart-outline" titre="Commissions" detail="5 % gardés automatiquement à chaque billet payé" onPress={() => onOuvrir('commissions')} />
       </Carte>
 
       <Texte variante="etiquette" style={{ marginLeft: 4 }}>Mon compte</Texte>
       <Carte padding={0}>
         <Ligne premiere icone="person-outline" titre="Mon profil" detail="Informations, mot de passe" onPress={() => router.push('/screens/profils/monProfil')} />
-        <Ligne icone="notifications-outline" titre="Notifications" detail="Collectes en retard, nouvelles compagnies" onPress={() => router.push('/screens/notifications/notificationsScreen')} />
+        <Ligne icone="notifications-outline" titre="Notifications" detail="Paiements à traiter, nouvelles compagnies" onPress={() => router.push('/screens/notifications/notificationsScreen')} />
       </Carte>
 
       <Bouton titre="Se déconnecter" variante="danger" icone="log-out-outline" onPress={onDeconnexion} />

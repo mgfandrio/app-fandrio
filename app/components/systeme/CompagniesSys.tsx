@@ -9,12 +9,11 @@ import { Skeleton } from '../common/Skeleton';
 import { Carte, Pastille, Puce, Texte } from '../ui';
 import { couleurs, formatAriary } from '../../theme/ocean';
 import { BoutonAjout, Recherche } from '../flotte/communs';
-import { DetailCollecte } from './DetailCollecte';
 import { FicheCompagnie } from './FicheCompagnie';
 import { FormulaireCompagnie } from './FormulaireCompagnie';
 import { donnees, etatCompagnie, initialesNom } from './outils';
 
-type Filtre = 'toutes' | 'actives' | 'suspendues' | 'inactives';
+type Filtre = 'toutes' | 'actives' | 'inactives';
 
 /** Onglet « Compagnies » de l'admin système. */
 export function CompagniesSys() {
@@ -27,7 +26,6 @@ export function CompagniesSys() {
   const [filtre, setFiltre] = useState<Filtre>('toutes');
   const [fiche, setFiche] = useState<number | null>(null);
   const [formulaire, setFormulaire] = useState<{ visible: boolean; id: number | null }>({ visible: false, id: null });
-  const [collecte, setCollecte] = useState<number | null>(null);
 
   const charger = useCallback(async () => {
     const [rl, rc] = await Promise.all([
@@ -53,17 +51,15 @@ export function CompagniesSys() {
     setRefreshing(false);
   };
 
-  const suspendue = (c: any) => !!infos[c.id]?.suspendu;
-  const actives = cies.filter((c) => Number(c.statut) === 1 && !suspendue(c)).length;
-  const nbSuspendues = cies.filter(suspendue).length;
-  const inactives = cies.filter((c) => Number(c.statut) !== 1 && !suspendue(c)).length;
+  const actives = cies.filter((c) => Number(c.statut) === 1).length;
+  const inactives = cies.filter((c) => Number(c.statut) !== 1).length;
   const texte = q.trim().toLowerCase();
   const liste = cies
     .filter((c) =>
-      filtre === 'toutes' ? true : filtre === 'suspendues' ? suspendue(c) : filtre === 'actives' ? Number(c.statut) === 1 && !suspendue(c) : Number(c.statut) !== 1 && !suspendue(c)
+      filtre === 'toutes' ? true : filtre === 'actives' ? Number(c.statut) === 1 : Number(c.statut) !== 1
     )
     .filter((c) => !texte || `${c.nom} ${c.localisation?.nom || ''} ${c.email || ''}`.toLowerCase().includes(texte))
-    .sort((a, b) => Number(suspendue(b)) - Number(suspendue(a)) || (Number(infos[b.id]?.billets) || 0) - (Number(infos[a.id]?.billets) || 0));
+    .sort((a, b) => (Number(infos[b.id]?.billets) || 0) - (Number(infos[a.id]?.billets) || 0));
 
   return (
     <View style={{ flex: 1, backgroundColor: couleurs.fond }}>
@@ -82,7 +78,6 @@ export function CompagniesSys() {
           {[
             [cies.length, 'Total', couleurs.encre],
             [actives, 'Actives', couleurs.succes],
-            [nbSuspendues, 'Suspendues', couleurs.danger],
             [inactives, inactives > 1 ? 'Inactives' : 'Inactive', couleurs.neutre],
           ].map(([v, l, col], i) => (
             <View key={String(l)} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderLeftWidth: i === 0 ? 0 : 1, borderLeftColor: couleurs.separateur }}>
@@ -97,7 +92,6 @@ export function CompagniesSys() {
           {([
             ['toutes', 'Toutes'],
             ['actives', 'Actives'],
-            ['suspendues', 'Suspendues'],
             ['inactives', 'Inactives'],
           ] as [Filtre, string][]).map(([v, l]) => (
             <Puce key={v} libelle={l} active={filtre === v} onPress={() => setFiltre(v)} />
@@ -114,7 +108,7 @@ export function CompagniesSys() {
         ) : (
           liste.map((c) => {
             const info = infos[c.id] || {};
-            const etat = etatCompagnie(c.statut, suspendue(c));
+            const etat = etatCompagnie(c.statut);
             return (
               <Carte key={c.id} onPress={() => setFiche(c.id)} accessibilityLabel={`${c.nom}, ${etat.libelle}`} style={{ gap: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -130,8 +124,8 @@ export function CompagniesSys() {
                 <View style={{ flexDirection: 'row', gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: couleurs.separateur }}>
                   {[
                     [formatAriary(Number(info.billets) || 0), 'Billets vendus'],
+                    [formatAriary(Number(info.brut) || 0), 'Ventes en ligne (Ar)'],
                     [formatAriary(Number(info.commission) || 0), 'Commission (Ar)'],
-                    [`${info.seuil_voyages || c.seuil_voyages || 5} voyages`, 'Versement'],
                   ].map(([v, l]) => (
                     <View key={l} style={{ flex: 1 }}>
                       <Texte variante="montant" taille={14}>{v}</Texte>
@@ -139,12 +133,6 @@ export function CompagniesSys() {
                     </View>
                   ))}
                 </View>
-                {suspendue(c) && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: couleurs.dangerFond }}>
-                    <Ionicons name="warning-outline" size={18} color={couleurs.danger} />
-                    <Texte graisse="gras" taille={12.5} couleur={couleurs.danger} style={{ flex: 1 }}>Commission impayée · voyages masqués</Texte>
-                  </View>
-                )}
               </Carte>
             );
           })
@@ -156,20 +144,14 @@ export function CompagniesSys() {
       <FicheCompagnie
         visible={fiche !== null}
         compagnieId={fiche}
-        suspendu={fiche !== null && !!infos[fiche]?.suspendu}
         onClose={() => setFiche(null)}
         onModifier={(id) => {
           setFiche(null);
           setFormulaire({ visible: true, id });
         }}
-        onVoirCollecte={(id) => {
-          setFiche(null);
-          setCollecte(id);
-        }}
         onChange={charger}
       />
       <FormulaireCompagnie visible={formulaire.visible} compagnieId={formulaire.id} onClose={() => setFormulaire({ visible: false, id: null })} onSuccess={charger} />
-      <DetailCollecte visible={collecte !== null} collecteId={collecte} onClose={() => setCollecte(null)} onChange={charger} />
     </View>
   );
 }

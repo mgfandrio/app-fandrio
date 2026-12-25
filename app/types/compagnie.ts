@@ -13,8 +13,6 @@ export interface Compagnie {
   logo?: string;
   mode_vip?: boolean;
   mode_premium?: boolean;
-  seuil_voyages?: number;
-  commission_active?: boolean;
   localisation?: {
     id: number;
     nom: string;
@@ -93,7 +91,6 @@ export interface CompagnieFormData {
   comp_localisation: number;
   provinces_desservies?: number[];
   modes_paiement?: (number | ModePaiementDetail)[];
-  comm_seuil_voyages?: number;
   admin_nom: string;
   admin_prenom: string;
   admin_email: string;
@@ -112,6 +109,5 @@ export interface CompagnieUpdateData {
   comp_localisation: number;
   provinces_desservies?: number[];
   modes_paiement?: (number | ModePaiementDetail)[];
-  comm_seuil_voyages?: number;
 }
 

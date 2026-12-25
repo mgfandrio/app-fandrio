@@ -6,7 +6,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import * as Clipboard from 'expo-clipboard';
 import { provinceService } from '../../../../services/provinces/provinceService';
 import { voyageService } from '../../../../services/voyages/voyageService';
 import { reservationService } from '../../../../services/reservations/reservationService';
@@ -31,9 +30,9 @@ import { MESSAGE_TELEPHONE, saisirTelephone, telephoneValide } from '../../../..
 import { ageDepuis, isoVersDate, nomValide } from '../../../../utils/saisie';
 /*
  * Parcours de réservation (étapes internes) :
- *   1 Itinéraire  2 Voyage  3 Sièges  4 Voyageurs  5 Paiement  6 Paiement envoyé
- * Après l'envoi de la référence, la compagnie vérifie le paiement : le client
- * n'attend pas, il reçoit une notification quand son billet est prêt.
+ *   1 Itinéraire  2 Voyage  3 Sièges  4 Voyageurs  5 Paiement  6 Paiement reçu
+ * Le client paie dans l'application (compte FANDRIO, opérateur choisi) et valide
+ * sur son téléphone : le billet est confirmé dès que le paiement est reçu.
  * Depuis l'accueil (voyage déjà choisi), on démarre directement à l'étape 3.
  */
 
@@ -91,16 +90,12 @@ export default function ReserverScreen() {
     const [contact, setContact] = useState<{ phone: string; phone2: string; urgenceModifiee?: boolean }>({ phone: '', phone2: '' });
     const [paymentMode, setPaymentMode] = useState<any>(null);
     const [reservationResult, setReservationResult] = useState<any>(null);
-    // Réponse de l'API après l'envoi de la référence (écran « Paiement envoyé »)
+    // Paiement reçu (écran « Paiement reçu »)
     const [paiementEnvoye, setPaiementEnvoye] = useState<any>(null);
     // 100 = tout payer maintenant, 50 = la moitié (le reste au guichet le jour du voyage)
     const [partPayee, setPartPayee] = useState<50 | 100>(100);
-    const [showPaymentModal, setShowPaymentModal] = useState(false);
     // Paiement direct (FANDRIO encaisse via l'API de l'opérateur) : pas de référence à saisir
     const [showPaiementDirect, setShowPaiementDirect] = useState(false);
-    const [copiedField, setCopiedField] = useState<string | null>(null);
-    const [transactionRef, setTransactionRef] = useState('');
-    const [transactionRefError, setTransactionRefError] = useState<string | null>(null);
     const [utilisateur, setUtilisateur] = useState<any>(null);
 
     // Réseau
@@ -247,7 +242,6 @@ export default function ReserverScreen() {
 
     /** Délai dépassé : on libère tout de suite les sièges et on affiche l'écran « délai écoulé ». */
     const surExpiration = async () => {
-        setShowPaymentModal(false);
         setShowPaiementDirect(false);
         setExpiree(true);
         await clearPendingReservation();
@@ -407,11 +401,10 @@ export default function ReserverScreen() {
 
     const confirmPayment = () => {
         if (!paymentMode) {
-            alerte('Mode de paiement', 'Choisissez un mode de paiement.');
+            alerte('Mode de paiement', 'Choisissez un opérateur mobile money.');
             return;
         }
-        if (paymentMode.automatique) setShowPaiementDirect(true);
-        else setShowPaymentModal(true);
+        setShowPaiementDirect(true);
     };
 
     /** Demande envoyée au téléphone : les sièges sont gardés jusqu'à la fin du délai de validation. */
@@ -445,65 +438,6 @@ export default function ReserverScreen() {
             onConfirm: () => router.replace(BILLETS),
             onCancel: () => router.replace(BILLETS),
         });
-    };
-
-    const validateTransactionRef = (ref: string): string | null => {
-        const cleaned = ref.replace(/[^a-zA-Z0-9\-]/g, '');
-        if (!cleaned || cleaned.length < 5) return 'Au moins 5 lettres ou chiffres.';
-        if (cleaned.length > 50) return '50 caractères au maximum.';
-        return null;
-    };
-
-    const handlePaymentConfirmed = async () => {
-        const error = validateTransactionRef(transactionRef);
-        if (error) {
-            setTransactionRefError(error);
-            return;
-        }
-        setTransactionRefError(null);
-
-        if (!isOnline) {
-            alerte('Hors connexion', 'Votre confirmation de paiement sera envoyée automatiquement dès le retour en ligne.', 'info');
-            pendingRetryRef.current = handlePaymentConfirmed;
-            return;
-        }
-
-        setShowPaymentModal(false);
-        setLoading(true);
-        try {
-            const cleanRef = transactionRef.replace(/[^a-zA-Z0-9\-]/g, '');
-            const response = await reservationService.confirmerReservation(reservationResult.res_id, {
-                type_paie_id: paymentMode.type_paie_id,
-                numero_paiement: cleanRef,
-                part_payee: partPayee,
-            });
-            if (response.statut) {
-                pendingRetryRef.current = null;
-                await clearPendingReservation();
-                stopTimer();
-                setTransactionRef('');
-                // Pas de billet ici : la compagnie vérifie le paiement, le client sera notifié
-                setPaiementEnvoye({ ...(response.data || {}), message: response.message, operateur: paymentMode?.nom_paie || paymentMode?.type_paie });
-                setCurrentStep(6);
-            } else {
-                alerte('Envoi impossible', response.message || "La référence n'a pas pu être envoyée. Réessayez.", 'danger');
-            }
-        } catch (error: any) {
-            if (error?.offline || error?.isNetworkError) {
-                pendingRetryRef.current = handlePaymentConfirmed;
-                alerte('Connexion perdue', 'La confirmation sera renvoyée automatiquement dès le retour en ligne.', 'info');
-            } else {
-                alerte('Confirmation impossible', error?.message || error?.response?.data?.message || 'La confirmation a échoué.', 'danger');
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const copyToClipboard = async (text: string, field: string) => {
-        await Clipboard.setStringAsync(text);
-        setCopiedField(field);
-        setTimeout(() => setCopiedField(null), 2000);
     };
 
     const handleCancelProcess = () => {
@@ -648,7 +582,7 @@ export default function ReserverScreen() {
         <View style={{ gap: 16 }}>
             <View style={{ gap: 4 }}>
                 <Texte variante="titre" taille={22}>Votre itinéraire</Texte>
-                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Choisissez d'où vous partez et où vous allez.</Texte>
+                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Choisissez d’où vous partez et où vous allez.</Texte>
             </View>
             <View>
                 <SearchableDropdown
@@ -800,7 +734,7 @@ export default function ReserverScreen() {
                     <Carte style={{ alignItems: 'center', gap: 8, paddingVertical: 28 }}>
                         <Ionicons name="alert-circle-outline" size={36} color={couleurs.danger} />
                         <Texte graisse="tresGras" taille={15} centre>Plan de sièges indisponible</Texte>
-                        <Texte variante="legende" centre>Ce véhicule n'a pas encore de plan de sièges. Contactez la compagnie.</Texte>
+                        <Texte variante="legende" centre>Ce véhicule n’a pas encore de plan de sièges. Contactez la compagnie.</Texte>
                         <Bouton titre="Réessayer" variante="secondaire" compact onPress={() => fetchSeatPlan(selectedVoyage.voyage_id)} style={{ marginTop: 6 }} />
                     </Carte>
                 ) : (
@@ -819,11 +753,11 @@ export default function ReserverScreen() {
                             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.alerteFond }}>
                                 <Ionicons name="hourglass-outline" size={16} color={couleurs.alerte} style={{ marginTop: 1 }} />
                                 <Texte graisse="moyen" taille={12.5} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
-                                    « En cours » : un autre client est en train de payer ce siège. S'il abandonne ou ne paie pas à temps, le siège redevient libre automatiquement.
+                                    « En cours » : un autre client est en train de payer ce siège. S’il abandonne ou ne paie pas à temps, le siège redevient libre automatiquement.
                                 </Texte>
                             </View>
                         ) : (
-                            <Texte variante="legende" centre>Les sièges se mettent à jour en direct quand d'autres clients réservent.</Texte>
+                            <Texte variante="legende" centre>Les sièges se mettent à jour en direct quand d’autres clients réservent.</Texte>
                         )}
                     </>
                 )}
@@ -912,7 +846,7 @@ export default function ReserverScreen() {
             {resumeVoyage()}
             <View style={{ gap: 2 }}>
                 <Texte variante="titre" taille={22}>Qui voyage ?</Texte>
-                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Écrivez le nom ou le prénom de chaque voyageur, comme sur sa pièce d'identité.</Texte>
+                <Texte graisse="moyen" taille={14} couleur={couleurs.gris}>Écrivez le nom ou le prénom de chaque voyageur, comme sur sa pièce d’identité.</Texte>
             </View>
             {voyageurs.map(renderVoyageur)}
             {renderContact()}
@@ -920,12 +854,12 @@ export default function ReserverScreen() {
     );
 
     const renderStep5 = () => {
-        // Mobile money uniquement : le paiement en espèces n'est plus proposé dans l'application
-        const modes = (selectedVoyage?.compagnie?.modes_paiement || []).filter((m: any) => m.type_paie !== 'cash' && !/cash|esp[eè]ce/i.test(m.nom_paie || ''));
+        // Opérateurs payables dans l'application (l'argent arrive sur le compte FANDRIO)
+        const modes = (selectedVoyage?.compagnie?.modes_paiement || []).filter((m: any) => m.automatique !== false && m.type_paie !== 'cash');
         const urgent = timeLeft <= 30;
         const moitie = montantSelonPart(totalAPayer, 50);
         const choixPart: { part: 50 | 100; titre: string; detail: string }[] = [
-            { part: 100, titre: 'Je paie tout maintenant', detail: `${formatAriary(totalAPayer)} Ar à envoyer` },
+            { part: 100, titre: 'Je paie tout maintenant', detail: `${formatAriary(totalAPayer)} Ar` },
             {
                 part: 50,
                 titre: 'Je paie la moitié maintenant',
@@ -996,12 +930,12 @@ export default function ReserverScreen() {
                     })}
                 </View>
 
-                {/* Moyen de paiement mobile money de la compagnie */}
+                {/* Opérateur mobile money */}
                 <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
                     <Texte variante="etiquette" style={{ marginLeft: 2 }}>Payer avec</Texte>
                     {modes.length === 0 && (
                         <Carte style={{ backgroundColor: couleurs.alerteFond, borderColor: couleurs.alerteFond }}>
-                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Cette compagnie ne propose pas encore de paiement mobile money. Réservez au guichet de la compagnie.</Texte>
+                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Paiement dans l’application pas encore disponible pour cette compagnie. Réservez au guichet de la compagnie.</Texte>
                         </Carte>
                     )}
                     {modes.map((mode: any) => {
@@ -1024,14 +958,7 @@ export default function ReserverScreen() {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Texte graisse="tresGras" taille={14.5}>{nom}</Texte>
-                                    {mode.automatique ? (
-                                        <Texte graisse="gras" taille={12.5} couleur={couleurs.succes}>Paiement direct · billet prêt aussitôt</Texte>
-                                    ) : (
-                                        <>
-                                            {!!mode.numero && <Texte graisse="gras" taille={13} couleur={couleurs.encreDouce}>{mode.numero}</Texte>}
-                                            {!!mode.titulaire && <Texte variante="legende">Au nom de {mode.titulaire}</Texte>}
-                                        </>
-                                    )}
+                                    <Texte graisse="gras" taille={12.5} couleur={couleurs.succes}>Billet prêt dès le paiement</Texte>
                                 </View>
                                 <Ionicons name={choisi ? 'radio-button-on' : 'radio-button-off'} size={22} color={choisi ? couleurs.ocean800 : couleurs.grisClair} />
                             </Pressable>
@@ -1042,7 +969,7 @@ export default function ReserverScreen() {
                 <AvertissementsPaiement />
 
                 {/* Paiement direct : demande envoyée au téléphone du client */}
-                {paymentMode?.automatique && reservationResult?.res_id && (
+                {!!paymentMode && reservationResult?.res_id && (
                     <FeuillePaiementDirect
                         visible={showPaiementDirect}
                         onClose={() => setShowPaiementDirect(false)}
@@ -1059,77 +986,6 @@ export default function ReserverScreen() {
                     />
                 )}
 
-                {/* Paiement manuel : numéro, montant, référence */}
-                <FeuilleModale
-                    visible={showPaymentModal}
-                    onClose={() => setShowPaymentModal(false)}
-                    titre={`Payer par ${paymentMode?.nom_paie || paymentMode?.type_paie || ''}`}
-                    sousTitre={`Temps restant ${formatTime(timeLeft)}`}
-                    pied={
-                        <Bouton
-                            titre="J'ai payé, envoyer la référence"
-                            onPress={handlePaymentConfirmed}
-                            chargement={loading}
-                            desactive={!transactionRef.trim()}
-                        />
-                    }
-                >
-                    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12, gap: 14 }}>
-                        <View style={{ alignItems: 'center', padding: 16, borderRadius: 16, backgroundColor: couleurs.ocean50 }}>
-                            <Texte variante="etiquette" couleur={couleurs.ocean800}>Montant exact à envoyer</Texte>
-                            <Texte variante="montant" taille={30} couleur={couleurs.ocean950}>{formatAriary(montantAEnvoyer)} Ar</Texte>
-                            {partPayee === 50 && (
-                                <Texte graisse="gras" taille={12.5} couleur={couleurs.encreDouce} centre>
-                                    La moitié. Le reste ({formatAriary(resteAuGuichet)} Ar) se paie au guichet le jour du voyage.
-                                </Texte>
-                            )}
-                        </View>
-
-                        <Carte style={{ gap: 12, backgroundColor: couleurs.fond }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                                <View style={{ flex: 1 }}>
-                                    <Texte variante="legende">Numéro</Texte>
-                                    <Texte variante="montant" taille={19} style={{ letterSpacing: 1 }}>{paymentMode?.numero || '—'}</Texte>
-                                </View>
-                                <Bouton
-                                    titre={copiedField === 'numero' ? 'Copié' : 'Copier'}
-                                    icone={copiedField === 'numero' ? 'checkmark' : 'copy-outline'}
-                                    variante="secondaire"
-                                    compact
-                                    onPress={() => paymentMode?.numero && copyToClipboard(paymentMode.numero, 'numero')}
-                                    style={{ minHeight: 40, paddingHorizontal: 12 }}
-                                />
-                            </View>
-                            <View>
-                                <Texte variante="legende">Titulaire du compte</Texte>
-                                <Texte graisse="tresGras" taille={15}>{paymentMode?.titulaire || '—'}</Texte>
-                            </View>
-                        </Carte>
-
-                        <View style={{ flexDirection: 'row', gap: 8 }}>
-                            <Ionicons name="information-circle-outline" size={18} color={couleurs.ocean800} />
-                            <Texte graisse="moyen" taille={13} couleur={couleurs.encreDouce} style={{ flex: 1, lineHeight: 19 }}>
-                                Envoyez le montant exact à ce numéro, puis saisissez la référence de la transaction reçue par SMS. La compagnie la comparera avec le SMS qu'elle a reçu.
-                            </Texte>
-                        </View>
-
-                        <AvertissementsPaiement />
-
-                        <ChampSaisie
-                            libelle="Référence de la transaction"
-                            icone="document-text-outline"
-                            placeholder="Ex. TRX123456789"
-                            value={transactionRef}
-                            onChangeText={(text) => {
-                                setTransactionRef(text);
-                                if (transactionRefError) setTransactionRefError(null);
-                            }}
-                            filtre="reference"
-                            maxLength={50}
-                            erreur={transactionRefError || undefined}
-                        />
-                    </ScrollView>
-                </FeuilleModale>
             </View>
         );
     };
@@ -1142,13 +998,13 @@ export default function ReserverScreen() {
             <View style={{ gap: 8, alignItems: 'center' }}>
                 <Texte variante="titre" taille={23} centre>Le délai de paiement est écoulé</Texte>
                 <Texte graisse="moyen" taille={14.5} couleur={couleurs.gris} centre style={{ lineHeight: 21, maxWidth: 320 }}>
-                    {selectedSeats.length > 1 ? `Les sièges ${selectedSeats.join(', ')} ont été libérés` : `Le siège ${selectedSeats[0] || ''} a été libéré`} pour d'autres voyageurs.
+                    {selectedSeats.length > 1 ? `Les sièges ${selectedSeats.join(', ')} ont été libérés` : `Le siège ${selectedSeats[0] || ''} a été libéré`} pour d’autres voyageurs.
                 </Texte>
             </View>
             <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 14, backgroundColor: couleurs.ocean50, alignSelf: 'stretch' }}>
                 <Ionicons name="information-circle-outline" size={18} color={couleurs.ocean800} />
                 <Texte graisse="moyen" taille={12.5} couleur={couleurs.encreDouce} style={{ flex: 1, lineHeight: 18 }}>
-                    Si vous avez déjà envoyé l'argent, appelez la compagnie avec votre référence de paiement.
+                    Si vous avez payé après la fin du délai, FANDRIO vous rembourse sur le numéro qui a payé : vous recevrez une notification.
                 </Texte>
             </View>
         </View>
@@ -1164,24 +1020,22 @@ export default function ReserverScreen() {
                     <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: couleurs.succesVif, alignItems: 'center', justifyContent: 'center' }}>
                         <Ionicons name="checkmark" size={42} color={couleurs.surface} />
                     </View>
-                    <Texte variante="titre" taille={24} couleur={couleurs.surface} centre>{p.direct ? 'Paiement reçu ✓' : 'Paiement envoyé ✓'}</Texte>
+                    <Texte variante="titre" taille={24} couleur={couleurs.surface} centre>Paiement reçu ✓</Texte>
                     <Texte graisse="moyen" taille={14.5} couleur={couleurs.texteSurMarine} centre style={{ lineHeight: 21, maxWidth: 330 }}>
-                        {p.direct
-                            ? 'Votre billet est confirmé. Présentez son code QR à l’embarquement.'
-                            : 'La compagnie vérifie votre paiement. Vous recevrez une notification dès que votre billet est prêt.'}
+                        Votre billet est confirmé. Présentez son code QR à l’embarquement.
                     </Texte>
                 </View>
 
                 <Carte style={{ gap: 10 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                         <Ionicons name="shield-checkmark-outline" size={20} color={couleurs.succes} />
-                        <Texte graisse="tresGras" taille={14.5} couleur={couleurs.succes} style={{ flex: 1 }}>{p.direct ? 'Billet confirmé' : 'Vos places sont gardées'}</Texte>
+                        <Texte graisse="tresGras" taille={14.5} couleur={couleurs.succes} style={{ flex: 1 }}>Billet confirmé</Texte>
                     </View>
                     {[
                         ['Trajet', `${nomProvince(selectedVoyage?.trajet?.province_depart)} → ${nomProvince(selectedVoyage?.trajet?.province_arrivee)}`],
                         ['Départ', `${selectedVoyage?.date || '—'} · ${String(selectedVoyage?.heure_depart || '—').slice(0, 5)}`],
                         ['Sièges', selectedSeats.join(', ') || '—'],
-                        [p.direct ? 'Payé' : 'Envoyé', `${formatAriary(montantPaye)} Ar${p.operateur ? ` par ${p.operateur}` : ''}`],
+                        ['Payé', `${formatAriary(montantPaye)} Ar${p.operateur ? ` par ${p.operateur}` : ''}`],
                         ['Référence', p.reference_paiement || '—'],
                     ].map(([libelle, valeur]) => (
                         <View key={libelle} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
@@ -1202,9 +1056,7 @@ export default function ReserverScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' }}>
                     <Ionicons name="notifications-outline" size={18} color={couleurs.ocean300} />
                     <Texte graisse="moyen" taille={12.5} couleur={couleurs.texteSurMarine} style={{ flex: 1, lineHeight: 18 }}>
-                        {p.direct
-                            ? 'Votre billet (avec son code QR) est dans « Mes billets ». Paiement sécurisé par FANDRIO.'
-                            : "Vous pouvez fermer l'application. Votre billet (avec son code QR) apparaîtra dans « Mes billets » dès que la compagnie aura confirmé."}
+                        Votre billet (avec son code QR) est dans « Mes billets ». Paiement sécurisé par FANDRIO.
                     </Texte>
                 </View>
             </View>
@@ -1217,7 +1069,7 @@ export default function ReserverScreen() {
     const etapesAffichees = debutAuxSieges ? ['Sièges', 'Voyageurs', 'Paiement'] : ['Trajet', 'Voyage', 'Sièges', 'Voyageurs', 'Paiement'];
     const indexEtape = Math.min(currentStep, 5) - (debutAuxSieges ? 3 : 1);
     const titres: Record<number, string> = {
-        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: paiementEnvoye?.direct ? 'Paiement reçu' : 'Paiement envoyé',
+        1: 'Réserver un voyage', 2: 'Choisir un voyage', 3: 'Choisissez vos sièges', 4: 'Voyageurs', 5: 'Paiement', 6: 'Paiement reçu',
     };
 
     const piedEtapes = () => {
@@ -1404,16 +1256,10 @@ export default function ReserverScreen() {
     );
 }
 
-/** Règles à connaître avant de payer : bien visibles (étape paiement et fenêtre de paiement). */
+/** Règle à connaître avant de payer, bien visible à l'étape du paiement. */
 function AvertissementsPaiement() {
     return (
         <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.alerteFond }}>
-                <Ionicons name="cash-outline" size={18} color={couleurs.alerte} style={{ marginTop: 1 }} />
-                <Texte graisse="gras" taille={13} couleur={couleurs.alerte} style={{ flex: 1, lineHeight: 19 }}>
-                    Les frais d'envoi et de retrait mobile money sont à votre charge.
-                </Texte>
-            </View>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: 12, backgroundColor: couleurs.dangerFond }}>
                 <Ionicons name="alert-circle-outline" size={18} color={couleurs.danger} style={{ marginTop: 1 }} />
                 <Texte graisse="gras" taille={13} couleur={couleurs.danger} style={{ flex: 1, lineHeight: 19 }}>

@@ -86,7 +86,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
       );
       if (r?.statut) {
         setInitial(JSON.stringify(modes));
-        message('Modes de paiement enregistrés', 'Vos clients voient maintenant ces moyens de paiement.', 'success');
+        message('Modes de paiement enregistrés', 'Vos clients peuvent payer avec ces opérateurs. L’argent des billets arrive sur ces numéros.', 'success');
       } else {
         message('Enregistrement impossible', r?.message || 'Les modes de paiement n’ont pas été enregistrés. Vérifiez votre connexion et réessayez.');
       }
@@ -98,7 +98,7 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
   return (
     <View style={{ flex: 1, backgroundColor: couleurs.fond }}>
       <DialogComponent />
-      <EnTete titre="Modes de paiement" sousTitre="Ce que vos clients peuvent utiliser" gauche="menu" onGauche={onMenu} />
+      <EnTete titre="Modes de paiement" sousTitre="Vos numéros pour recevoir l’argent des billets" gauche="menu" onGauche={onMenu} />
       {loading ? (
         <View style={{ padding: 16, gap: 12 }}>
           {[1, 2, 3].map((i) => <Skeleton key={i} height={130} borderRadius={16} />)}
@@ -120,8 +120,8 @@ export const RenderPaiements = ({ onMenu }: { onMenu?: () => void }) => {
               <Ionicons name={actifs.length ? 'shield-checkmark-outline' : 'alert-circle-outline'} size={22} color={actifs.length ? couleurs.succes : couleurs.alerte} />
               <Texte graisse="gras" taille={13} couleur={actifs.length ? couleurs.succes : couleurs.alerte} style={{ flex: 1, lineHeight: 18 }}>
                 {actifs.length
-                  ? 'Vos clients paient sur ces numéros. Vérifiez chaque paiement reçu dans « Paiements à vérifier ».'
-                  : 'Aucun moyen de paiement actif : vos clients ne peuvent pas payer leurs billets.'}
+                  ? 'Vos clients paient sur le compte FANDRIO. FANDRIO garde 5 % et vous envoie le reste automatiquement, sur votre numéro du même opérateur.'
+                  : 'Aucun opérateur actif : vos clients ne peuvent pas payer leurs billets dans l’application.'}
               </Texte>
             </View>
 
