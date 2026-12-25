@@ -920,7 +920,8 @@ export default function ReserverScreen() {
     );
 
     const renderStep5 = () => {
-        const modes = selectedVoyage?.compagnie?.modes_paiement || [];
+        // Mobile money uniquement : le paiement en espèces n'est plus proposé dans l'application
+        const modes = (selectedVoyage?.compagnie?.modes_paiement || []).filter((m: any) => m.type_paie !== 'cash' && !/cash|esp[eè]ce/i.test(m.nom_paie || ''));
         const urgent = timeLeft <= 30;
         const moitie = montantSelonPart(totalAPayer, 50);
         const choixPart: { part: 50 | 100; titre: string; detail: string }[] = [
@@ -1000,7 +1001,7 @@ export default function ReserverScreen() {
                     <Texte variante="etiquette" style={{ marginLeft: 2 }}>Payer avec</Texte>
                     {modes.length === 0 && (
                         <Carte style={{ backgroundColor: couleurs.alerteFond, borderColor: couleurs.alerteFond }}>
-                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Cette compagnie n'a pas encore de numéro de paiement. Réservez au guichet de la compagnie.</Texte>
+                            <Texte graisse="gras" taille={13} couleur={couleurs.alerte} centre>Cette compagnie ne propose pas encore de paiement mobile money. Réservez au guichet de la compagnie.</Texte>
                         </Carte>
                     )}
                     {modes.map((mode: any) => {
