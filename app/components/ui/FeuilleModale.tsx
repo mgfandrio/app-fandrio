@@ -26,7 +26,10 @@ export function FeuilleModale({ visible, onClose, titre, sousTitre, hauteur = 'a
   const insets = useSafeAreaInsets();
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent>
+    // navigationBarTranslucent : la feuille va jusqu'en bas de l'écran et le pied est
+    // remonté de la hauteur de la barre de navigation (insets.bottom) : les boutons
+    // ne sont jamais cachés derrière la barre Android.
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         {/* Fond assombri */}
         <Pressable
@@ -37,12 +40,14 @@ export function FeuilleModale({ visible, onClose, titre, sousTitre, hauteur = 'a
 
         <KeyboardAvoidingView
           behavior="padding"
-          style={hauteur === 'pleine' ? { flex: 1, marginTop: insets.top + 24 } : { maxHeight: '92%' }}
+          style={hauteur === 'pleine' ? { flex: 1, marginTop: insets.top + 24 } : { maxHeight: '92%', flexShrink: 1 }}
         >
           <View
             accessibilityViewIsModal
             style={{
               flex: hauteur === 'pleine' ? 1 : undefined,
+              // Contenu trop haut : c'est la zone défilante qui rétrécit, le pied reste visible
+              flexShrink: 1,
               backgroundColor: couleurs.surface,
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,

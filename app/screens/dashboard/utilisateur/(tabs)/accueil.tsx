@@ -7,7 +7,10 @@ import * as Location from 'expo-location';
 import { accueilService } from '@/app/services/accueil/accueilService';
 import { Skeleton } from '@/app/components/common/Skeleton';
 import RechercheFilterModal from '@/app/components/modals/recherche/RechercheFilterModal';
-import DestinationSearchModal from '@/app/components/modals/recherche/DestinationSearchModal';
+import DestinationSearchModal, { RESULTATS_PAR_PAGE } from '@/app/components/modals/recherche/DestinationSearchModal';
+import type { ContexteRecherche } from '@/app/components/modals/recherche/DestinationSearchModal';
+import { voyageService } from '@/app/services/voyages/voyageService';
+import { FiltreCategories } from '@/app/components/voyages/FiltreCategories';
 import { useNotifications } from '@/app/hooks/useNotifications';
 import { useUser } from '@/app/hooks/useUser';
 import { Bouton, BoutonIcone, Carte, Texte } from '@/app/components/ui';
@@ -35,6 +38,14 @@ export default function AccueilScreen() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [showDestinationModal, setShowDestinationModal] = useState(false);
   const [provinceDetectee, setProvinceDetectee] = useState<string | null>(null);
+  // Recherche en cours (départ / arrivée affichés dans la carte de recherche)
+  const [recherche, setRecherche] = useState<ContexteRecherche | null>(null);
+  const [totalRecherche, setTotalRecherche] = useState(0);
+  // Cases à cocher Classique / Premium / VIP sous le titre de la liste
+  const [categoriesDispo, setCategoriesDispo] = useState<string[]>([]);
+  const [categoriesCochees, setCategoriesCochees] = useState<string[]>([]);
+  // Numéro de la dernière demande : une réponse plus ancienne est ignorée
+  const demande = useRef(0);
   const locationRef = useRef<{ lat: number; lng: number } | null>(null);
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
@@ -47,10 +58,15 @@ export default function AccueilScreen() {
     }
   }, [params.openSearch]);
 
-  const fetchData = async (silencieux = false) => {
+  /**
+   * Accueil : compagnies + fil des voyages. `categories` : cases cochées ;
+   * `seulementVoyages` : ne recharge que la liste (changement de case).
+   */
+  const fetchData = async (silencieux = false, categories: string[] = categoriesCochees, seulementVoyages = false) => {
+    const numero = ++demande.current;
     try {
       if (!silencieux) {
-        setLoadingCompagnies(true);
+        if (!seulementVoyages) setLoadingCompagnies(true);
         setLoadingVoyages(true);
       }
 
@@ -70,10 +86,12 @@ export default function AccueilScreen() {
       }
 
       // Appel unifié /api/accueil avec géolocalisation
-      const resp = await accueilService.getDonneesAccueil(locationRef.current?.lat, locationRef.current?.lng);
+      const resp = await accueilService.getDonneesAccueil(locationRef.current?.lat, locationRef.current?.lng, 1, categories);
+      if (numero !== demande.current) return;
       if (resp && resp.statut && resp.data) {
-        setCompagnies(resp.data.compagnies || []);
+        if (!seulementVoyages) setCompagnies(resp.data.compagnies || []);
         setVoyages(resp.data.voyages || []);
+        setCategoriesDispo(resp.data.categories || []);
         setProvinceDetectee(resp.data.province_detectee?.nom || null);
         setPage(1);
         setASuivre(!!resp.data.pagination?.a_suivre);
@@ -82,9 +100,69 @@ export default function AccueilScreen() {
     } catch (e) {
       console.error('Fetch data error:', e);
     } finally {
-      setLoadingCompagnies(false);
-      setLoadingVoyages(false);
+      if (numero === demande.current) {
+        setLoadingCompagnies(false);
+        setLoadingVoyages(false);
+      }
     }
+  };
+
+  /** Lance (ou relance) la recherche en cours, page `p`, avec les cases cochées. */
+  const lancerRecherche = async (contexte: ContexteRecherche, categories: string[], p = 1) => {
+    const numero = ++demande.current;
+    if (p === 1) setLoadingVoyages(true);
+    try {
+      const res: any = await voyageService.rechercherVoyages({
+        ...contexte.criteres,
+        ...(categories.length ? { categories } : {}),
+        per_page: RESULTATS_PAR_PAGE,
+        page: p,
+      });
+      if (numero !== demande.current) return;
+      if (res?.statut) afficherResultats(res.data, p);
+    } finally {
+      if (numero === demande.current) setLoadingVoyages(false);
+    }
+  };
+
+  /** Résultats d'une recherche (page 1 : remplace la liste ; sinon : ajoute à la suite). */
+  const afficherResultats = (donnees: any, p = 1) => {
+    const liste: any[] = donnees?.voyages || (Array.isArray(donnees) ? donnees : []);
+    setVoyages((prev) => {
+      if (p === 1) return liste;
+      const deja = new Set(prev.map((v) => v.voyage_id));
+      return [...prev, ...liste.filter((v) => !deja.has(v.voyage_id))];
+    });
+    const pag = donnees?.pagination;
+    setPage(p);
+    setASuivre(!!pag && Number(pag.current_page) < Number(pag.last_page));
+    setTotalRecherche(Number(pag?.total ?? liste.length));
+    if (p === 1) setCategoriesDispo(donnees?.categories || []);
+  };
+
+  /** Nouvelle recherche depuis une des deux fenêtres de recherche. */
+  const nouvelleRecherche = (donnees: any, contexte: ContexteRecherche) => {
+    demande.current++; // une réponse de l'accueil encore en route est ignorée
+    setRecherche(contexte);
+    setCategoriesCochees([]);
+    setIsSearchMode(true);
+    afficherResultats(donnees, 1);
+    setLoadingVoyages(false);
+  };
+
+  /** Retour à l'accueil (recherche effacée). */
+  const effacerRecherche = async () => {
+    setIsSearchMode(false);
+    setRecherche(null);
+    setCategoriesCochees([]);
+    await fetchData(false, []);
+  };
+
+  /** Case Classique / Premium / VIP cochée ou décochée. */
+  const changerCategories = (categories: string[]) => {
+    setCategoriesCochees(categories);
+    if (isSearchMode && recherche) lancerRecherche(recherche, categories);
+    else fetchData(false, categories, true);
   };
 
   useEffect(() => {
@@ -98,15 +176,21 @@ export default function AccueilScreen() {
         fetchData(true);
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isSearchMode])
+    }, [isSearchMode, categoriesCochees])
   );
 
   /** Page suivante du fil, quand on approche du bas. */
   const chargerSuite = async () => {
-    if (isSearchMode || !aSuivre || chargementSuite || loadingVoyages) return;
+    if (!aSuivre || chargementSuite || loadingVoyages) return;
     setChargementSuite(true);
     try {
-      const resp: any = await accueilService.getDonneesAccueil(locationRef.current?.lat, locationRef.current?.lng, page + 1);
+      if (isSearchMode) {
+        if (recherche) await lancerRecherche(recherche, categoriesCochees, page + 1);
+        return;
+      }
+      const numero = demande.current;
+      const resp: any = await accueilService.getDonneesAccueil(locationRef.current?.lat, locationRef.current?.lng, page + 1, categoriesCochees);
+      if (numero !== demande.current) return;
       if (resp?.statut && resp.data) {
         setVoyages((prev) => {
           const deja = new Set(prev.map((v) => v.voyage_id));
@@ -127,8 +211,7 @@ export default function AccueilScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    setIsSearchMode(false);
-    await fetchData();
+    await effacerRecherche();
     setRefreshing(false);
   };
 
@@ -160,6 +243,9 @@ export default function AccueilScreen() {
       pathname: '/screens/dashboard/utilisateur/compagnieDetail/[id]',
       params: { id },
     });
+
+  // Recherche en cours : ses provinces ; sinon la province détectée
+  const libelleDepart = isSearchMode ? recherche?.depart?.nom || 'Tous les départs' : provinceDetectee;
 
   return (
     <View style={{ flex: 1, backgroundColor: couleurs.fond }}>
@@ -222,8 +308,8 @@ export default function AccueilScreen() {
               <View style={{ width: 12, height: 12, borderRadius: 6, borderWidth: 3, borderColor: couleurs.ocean800 }} />
               <View style={{ flex: 1 }}>
                 <Texte variante="legende" taille={11.5}>Départ</Texte>
-                <Texte graisse="tresGras" taille={16} couleur={provinceDetectee ? couleurs.encre : '#8A99AD'} numberOfLines={1}>
-                  {provinceDetectee || "D'où partez-vous ?"}
+                <Texte graisse="tresGras" taille={16} couleur={libelleDepart ? couleurs.encre : '#8A99AD'} numberOfLines={1}>
+                  {libelleDepart || "D'où partez-vous ?"}
                 </Texte>
               </View>
             </View>
@@ -231,7 +317,9 @@ export default function AccueilScreen() {
               <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: couleurs.ocean800 }} />
               <View style={{ flex: 1 }}>
                 <Texte variante="legende" taille={11.5}>Arrivée</Texte>
-                <Texte graisse="tresGras" taille={16} couleur="#8A99AD">Choisir une destination</Texte>
+                <Texte graisse="tresGras" taille={16} couleur={recherche?.arrivee ? couleurs.encre : '#8A99AD'} numberOfLines={1}>
+                  {recherche?.arrivee?.nom || (isSearchMode ? 'Toutes les destinations' : 'Choisir une destination')}
+                </Texte>
               </View>
             </View>
           </Pressable>
@@ -257,16 +345,13 @@ export default function AccueilScreen() {
               <Ionicons name="search" size={20} color={couleurs.ocean800} />
               <View style={{ flex: 1 }}>
                 <Texte graisse="tresGras" taille={14} couleur={couleurs.ocean950}>Résultats de recherche</Texte>
-                <Texte variante="legende">{voyages.length} voyage{voyages.length !== 1 ? 's' : ''} trouvé{voyages.length !== 1 ? 's' : ''}</Texte>
+                <Texte variante="legende">{totalRecherche} voyage{totalRecherche !== 1 ? 's' : ''} trouvé{totalRecherche !== 1 ? 's' : ''}</Texte>
               </View>
               <Bouton titre="Modifier" variante="secondaire" compact onPress={() => setShowSearchModal(true)} style={{ minHeight: 40, paddingHorizontal: 12 }} />
               <BoutonIcone
                 icone="close"
                 libelle="Effacer la recherche"
-                onPress={() => {
-                  setIsSearchMode(false);
-                  fetchData();
-                }}
+                onPress={effacerRecherche}
               />
             </Carte>
           </View>
@@ -341,6 +426,9 @@ export default function AccueilScreen() {
             )}
           </View>
 
+          {/* Classique / Premium / VIP : seulement les catégories présentes */}
+          <FiltreCategories disponibles={categoriesDispo} cochees={categoriesCochees} onChange={changerCategories} />
+
           {loadingVoyages ? (
             [1, 2, 3].map((i) => (
               <Carte key={i} style={{ gap: 12 }}>
@@ -367,10 +455,12 @@ export default function AccueilScreen() {
                 <Ionicons name="bus-outline" size={30} color={couleurs.ocean800} />
               </View>
               <Texte graisse="tresGras" taille={15} centre>
-                {isSearchMode ? 'Aucun voyage trouvé' : 'Aucun départ pour le moment'}
+                {categoriesCochees.length ? 'Aucun voyage de ce type' : isSearchMode ? 'Aucun voyage trouvé' : 'Aucun départ pour le moment'}
               </Texte>
               <Texte variante="legende" centre style={{ maxWidth: 260 }}>
-                {isSearchMode ? 'Essayez une autre date ou une autre destination.' : 'Tirez vers le bas pour actualiser.'}
+                {categoriesCochees.length
+                  ? 'Décochez une case pour voir plus de voyages.'
+                  : isSearchMode ? 'Essayez une autre date ou une autre destination.' : 'Tirez vers le bas pour actualiser.'}
               </Texte>
               {isSearchMode && (
                 <Bouton titre="Modifier la recherche" variante="secondaire" compact onPress={() => setShowSearchModal(true)} style={{ marginTop: 6 }} />
@@ -379,13 +469,15 @@ export default function AccueilScreen() {
           )}
 
           {/* Suite du fil */}
-          {!isSearchMode && !loadingVoyages && voyages.length > 0 && (
+          {!loadingVoyages && voyages.length > 0 && (
             chargementSuite ? (
               <View style={{ paddingVertical: 16, alignItems: 'center' }}>
                 <ActivityIndicator color={couleurs.ocean800} />
               </View>
             ) : !aSuivre ? (
-              <Texte variante="legende" centre style={{ paddingVertical: 12 }}>Vous avez vu tous les départs disponibles.</Texte>
+              <Texte variante="legende" centre style={{ paddingVertical: 12 }}>
+                {isSearchMode ? 'Vous avez vu tous les voyages trouvés.' : 'Vous avez vu tous les départs disponibles.'}
+              </Texte>
             ) : null
           )}
         </View>
@@ -395,6 +487,7 @@ export default function AccueilScreen() {
       <AutresVoyages
         carte={autresDe}
         position={locationRef.current}
+        categories={categoriesCochees}
         onClose={() => setAutresDe(null)}
         onChoisir={(v) => {
           setAutresDe(null);
@@ -421,20 +514,16 @@ export default function AccueilScreen() {
       <DestinationSearchModal
         visible={showDestinationModal}
         onClose={() => setShowDestinationModal(false)}
-        onResults={(results) => {
-          setVoyages(results);
-          setIsSearchMode(true);
-        }}
+        initial={isSearchMode && recherche ? recherche : undefined}
+        onResults={nouvelleRecherche}
       />
 
       {/* Recherche détaillée (dates, filtres) */}
       <RechercheFilterModal
         visible={showSearchModal}
         onClose={() => setShowSearchModal(false)}
-        onApply={(results) => {
-          setVoyages(results);
-          setIsSearchMode(true);
-        }}
+        initial={isSearchMode && recherche ? recherche : undefined}
+        onApply={nouvelleRecherche}
         setLoading={(loading) => setLoadingVoyages(loading)}
       />
     </View>

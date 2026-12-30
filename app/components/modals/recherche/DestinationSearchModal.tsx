@@ -6,16 +6,29 @@ import { voyageService } from '@/app/services/voyages/voyageService';
 import { Bouton, FeuilleModale, Texte } from '@/app/components/ui';
 import { couleurs, polices } from '@/app/theme/ocean';
 
+/** Recherche lancée : critères envoyés et provinces choisies (affichées sur l'accueil). */
+export interface ContexteRecherche {
+    criteres: Record<string, any>;
+    depart?: { id: any; nom: string } | null;
+    arrivee?: { id: any; nom: string } | null;
+}
+
+/** Nombre de voyages chargés par page de résultats. */
+export const RESULTATS_PAR_PAGE = 20;
+
 interface DestinationSearchModalProps {
     visible: boolean;
     onClose: () => void;
-    onResults: (voyages: any[]) => void;
+    /** `donnees` : réponse de la recherche ({ voyages, categories, pagination }). */
+    onResults: (donnees: any, contexte: ContexteRecherche) => void;
+    /** Recherche en cours : le départ et l'arrivée sont repris à l'ouverture. */
+    initial?: { depart?: { id: any; nom: string } | null; arrivee?: { id: any; nom: string } | null };
 }
 
 type Champ = 'depart' | 'destination';
 
 /** Recherche rapide : choisir un départ (facultatif) et une destination parmi les provinces. */
-export default function DestinationSearchModal({ visible, onClose, onResults }: DestinationSearchModalProps) {
+export default function DestinationSearchModal({ visible, onClose, onResults, initial }: DestinationSearchModalProps) {
     const [provinces, setProvinces] = useState<any[]>([]);
     const [loadingProvinces, setLoadingProvinces] = useState(false);
     const [searching, setSearching] = useState(false);
@@ -34,8 +47,14 @@ export default function DestinationSearchModal({ visible, onClose, onResults }: 
     useEffect(() => {
         if (visible) {
             fetchProvinces();
+            // Reprendre la recherche en cours (ex. Majunga → Antananarivo)
+            setSelectedDepart(initial?.depart ?? null);
+            setDepartSearch(initial?.depart?.nom ?? '');
+            setSelectedDestination(initial?.arrivee ?? null);
+            setDestinationSearch(initial?.arrivee?.nom ?? '');
             setActiveField('destination');
         }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible]);
 
     const fetchProvinces = async () => {
@@ -73,11 +92,13 @@ export default function DestinationSearchModal({ visible, onClose, onResults }: 
             if (selectedDepart) criteres.pro_depart = selectedDepart.id;
             if (selectedDestination) criteres.pro_arrivee = selectedDestination.id;
 
-            const res = await voyageService.rechercherVoyages(criteres);
+            const res = await voyageService.rechercherVoyages({ ...criteres, per_page: RESULTATS_PAR_PAGE });
             if (res && res.statut) {
-                const data = res.data;
-                const voyages = data?.voyages || (Array.isArray(data) ? data : []);
-                onResults(voyages);
+                onResults(res.data, {
+                    criteres,
+                    depart: selectedDepart ? { id: selectedDepart.id, nom: selectedDepart.nom } : null,
+                    arrivee: selectedDestination ? { id: selectedDestination.id, nom: selectedDestination.nom } : null,
+                });
                 resetAndClose();
             }
         } catch (error) {

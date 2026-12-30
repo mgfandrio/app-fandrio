@@ -13,12 +13,15 @@ import { CarteVoyage } from '@/app/components/voyages/CarteVoyage';
 export function AutresVoyages({
   carte,
   position,
+  categories,
   onClose,
   onChoisir,
 }: {
   /** Carte de l'accueil dont on veut voir les autres voyages (null : fermé). */
   carte: any | null;
   position?: { lat: number; lng: number } | null;
+  /** Catégories cochées sur l'accueil : la liste suit le même filtre. */
+  categories?: string[];
   onClose: () => void;
   onChoisir: (voyage: any) => void;
 }) {
@@ -35,7 +38,7 @@ export function AutresVoyages({
     if (!compId) return;
     setChargement(true);
     setErreur('');
-    const r: any = await accueilService.autresVoyagesCompagnie(compId, position?.lat, position?.lng, p);
+    const r: any = await accueilService.autresVoyagesCompagnie(compId, position?.lat, position?.lng, p, categories);
     if (r?.statut && r.data) {
       setVoyages((prev) => (p === 1 ? r.data.voyages || [] : [...prev, ...(r.data.voyages || [])]));
       setPage(p);
